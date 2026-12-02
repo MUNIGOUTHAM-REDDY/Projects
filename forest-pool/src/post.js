@@ -180,6 +180,41 @@ const GradeShader = {
     }`,
 };
 
+// Optional dithered look: ordered (Bayer 8x8) dither on chunky screen cells, 1-bit ink/paper or a small green palette.
+const DitherShader = {
+  uniforms: { tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uCell: { value: 3 }, uMode: { value: 1 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uCell, uMode; varying vec2 vUv;
+    float bayer2(vec2 a){ a = floor(a); return fract(a.x * 0.5 + a.y * a.y * 0.75); }
+    float bayer8(vec2 a){ return (bayer2(a * 0.25) * 0.25 + bayer2(a * 0.5)) * 0.25 + bayer2(a); }
+    float lum(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+    void main(){
+      vec2 cell = floor(gl_FragCoord.xy / uCell);
+      vec2 uv = (cell + 0.5) * uCell / uRes;
+      vec2 px = uCell / uRes;
+      float l = lum(texture2D(tDiffuse, uv).rgb);
+      // light edge darkening so shapes still read after quantising
+      float e = abs(lum(texture2D(tDiffuse, uv + vec2(px.x, 0.0)).rgb) - lum(texture2D(tDiffuse, uv - vec2(px.x, 0.0)).rgb))
+              + abs(lum(texture2D(tDiffuse, uv + vec2(0.0, px.y)).rgb) - lum(texture2D(tDiffuse, uv - vec2(0.0, px.y)).rgb));
+      l = clamp(pow(l, 0.85) * 1.12 - 0.04 - e * 0.6, 0.0, 1.0);
+      float t = bayer8(cell) - 0.5;
+      vec3 c;
+      if (uMode < 0.5) {
+        vec3 ink = vec3(0.055, 0.075, 0.06), paper = vec3(0.90, 0.92, 0.84);
+        float m = smoothstep(0.10, 0.55, l);          // spread the forest's mid-tones across the full range
+        m = clamp(m - smoothstep(0.08, 0.25, e) * 0.7, 0.0, 1.0); // strong edges become ink lines
+        c = m + t > 0.5 ? paper : ink;
+      } else {
+        vec3 p0 = vec3(0.05, 0.08, 0.07), p1 = vec3(0.13, 0.27, 0.19), p2 = vec3(0.36, 0.56, 0.36), p3 = vec3(0.80, 0.86, 0.66);
+        float q = clamp(l * 3.0 + t, 0.0, 2.999);
+        float i = floor(q + 0.5);
+        c = i < 0.5 ? p0 : i < 1.5 ? p1 : i < 2.5 ? p2 : p3;
+      }
+      gl_FragColor = vec4(c, 1.0);
+    }`,
+};
+
 class ScenePass extends Pass {
   constructor(renderer, scene, camera, water, sun, quality) {
     super();
@@ -277,13 +312,18 @@ export function createPipeline({ renderer, scene, camera, water, sun, quality, s
   if (TIER.fxaa) composer.addPass(fxaa);
   const grade = new ShaderPass(GradeShader);
   composer.addPass(grade);
+  const dither = new ShaderPass(DitherShader);
+  dither.enabled = false;
+  composer.addPass(dither);
   renderer.shadowMap.autoUpdate = false;
   return {
-    composer, scenePass, bloom, grade,
+    composer, scenePass, bloom, grade, dither,
     setSize(w, h) {
       composer.setSize(w, h);
       const pr = renderer.getPixelRatio();
       fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
+      dither.uniforms.uRes.value.set(w * pr, h * pr);
+      dither.uniforms.uCell.value = Math.max(2, Math.round(2.5 * pr));
     },
     render(dt, time) {
       grade.uniforms.uTime.value = still ? 0.37 : time;

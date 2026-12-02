@@ -194,8 +194,17 @@ document.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('cl
 const toggles = {
   wind: (on) => (G.uWind.value = on ? 1 : 0),
   rays: (on) => { pipeline.scenePass.volumetrics = on; pipeline.scenePass.compMat.uniforms.uMist.value = on ? 1 : 0.4; motes.visible = on; },
+  dither: (on) => { pipeline.dither.enabled = on; },
   drift: (on) => { controls.autoRotate = on; controls.autoRotateSpeed = 0.3; },
 };
+{ // ?dither=1 (four greens) or ?dither=mono (1-bit ink and paper) starts in the dithered look
+  const d = new URLSearchParams(location.search).get('dither');
+  if (d) {
+    pipeline.dither.enabled = true;
+    pipeline.dither.uniforms.uMode.value = d === 'mono' ? 0 : 1;
+    document.querySelector('[data-toggle="dither"]')?.setAttribute('aria-pressed', 'true');
+  }
+}
 document.querySelectorAll('[data-toggle]').forEach((b) => {
   b.addEventListener('click', () => {
     const on = b.getAttribute('aria-pressed') !== 'true';
