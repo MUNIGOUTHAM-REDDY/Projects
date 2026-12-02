@@ -337,7 +337,7 @@ export function createPipeline({ renderer, scene, camera, water, sun, quality, s
       const pr = renderer.getPixelRatio();
       fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
       dither.uniforms.uRes.value.set(w * pr, h * pr);
-      dither.uniforms.uCell.value = dither.uniforms.uMode.value > 1.5 ? Math.max(3, Math.round(3 * pr)) : Math.max(2, Math.round(2.5 * pr));
+      dither.uniforms.uCell.value = dither.uniforms.uMode.value > 1.5 ? Math.max(2, Math.round(2 * pr)) : Math.max(2, Math.round(2.5 * pr));
     },
     render(dt, time) {
       grade.uniforms.uTime.value = still ? 0.37 : time;

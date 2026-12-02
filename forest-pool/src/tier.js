@@ -20,9 +20,9 @@ const TIERS = {
     woodDetail: 0.75, twigs: 0.2, branches: 0.3, sprayRadius: 18, cellScale: 1.4, ferns: 0.5, plantShadows: true, foliageShadows: true, mirrorK: 0.7, fuzz: 0.4, pebbles: 0.4,
   },
   mobile: {
-    pixelRatio: 1.25, prMin: 1.0, shadowSize: 1024, shadowHalf: 18, shadowEvery: 46, mirrorSize: 256, mirrorEvery: 3,
-    ao: false, volumetric: 0, bloom: false, fxaa: false, dof: false, halfTextures: true,
-    dist: 0.36, count: 0.2, heroLeaves: 0.13, leafScaleCap: 1.7, realUnderstory: false, terrain: [112, 72, 32], farTrees: 0.3, fernBig: 0,
+    pixelRatio: 2.0, prMin: 1.4, shadowSize: 1024, shadowHalf: 18, shadowEvery: 46, mirrorSize: 256, mirrorEvery: 3,
+    ao: false, volumetric: 0, bloom: false, fxaa: true, dof: false, halfTextures: true,
+    dist: 0.36, count: 0.2, heroLeaves: 0.13, leafScaleCap: 1.7, realUnderstory: false, terrain: [128, 150, 40], farTrees: 0.3, fernBig: 0,
     woodDetail: 0.5, twigs: 0, branches: 0, sprayRadius: 8, lightModels: true, cellScale: 1.7, ferns: 0.15, plantShadows: false, foliageShadows: false, mirrorK: 0.4, fuzz: 0, pebbles: 0.18,
   },
 };
