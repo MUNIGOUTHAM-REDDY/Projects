@@ -182,7 +182,7 @@ const GradeShader = {
 
 // Optional dithered look: ordered (Bayer 8x8) dither on chunky screen cells, 1-bit ink/paper or a small green palette.
 const DitherShader = {
-  uniforms: { tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uCell: { value: 3 }, uMode: { value: 1 } },
+  uniforms: { tDiffuse: { value: null }, uRes: { value: new THREE.Vector2(1, 1) }, uCell: { value: 3 }, uMode: { value: 2 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse; uniform vec2 uRes; uniform float uCell, uMode; varying vec2 vUv;
@@ -193,14 +193,28 @@ const DitherShader = {
       vec2 cell = floor(gl_FragCoord.xy / uCell);
       vec2 uv = (cell + 0.5) * uCell / uRes;
       vec2 px = uCell / uRes;
-      float l = lum(texture2D(tDiffuse, uv).rgb);
+      vec3 src = texture2D(tDiffuse, uv).rgb;
+      float l = lum(src);
       // light edge darkening so shapes still read after quantising
       float e = abs(lum(texture2D(tDiffuse, uv + vec2(px.x, 0.0)).rgb) - lum(texture2D(tDiffuse, uv - vec2(px.x, 0.0)).rgb))
               + abs(lum(texture2D(tDiffuse, uv + vec2(0.0, px.y)).rgb) - lum(texture2D(tDiffuse, uv - vec2(0.0, px.y)).rgb));
       l = clamp(pow(l, 0.85) * 1.12 - 0.04 - e * 0.6, 0.0, 1.0);
       float t = bayer8(cell) - 0.5;
       vec3 c;
-      if (uMode < 0.5) {
+      if (uMode > 1.5) {
+        // LED dot matrix: one round dot per cell in the cell's real colour, on a dark backing
+        vec3 col = mix(vec3(l), src, 1.5);              // extra saturation, like lit LEDs
+        col = clamp(pow(max(col, 0.0), vec3(0.78)) * 1.22, 0.0, 1.0);
+        col *= vec3(1.06, 1.04, 0.92);                  // warm the greens toward a sunlit yellow-green
+        const float N = 7.0;                            // soft quantise with the ordered dither for a slight sparkle
+        col = floor(col * (N - 1.0) + 0.5 + t * 0.6) / (N - 1.0);
+        vec2 f = fract(gl_FragCoord.xy / uCell) - 0.5;
+        float r = mix(0.34, 0.47, smoothstep(0.02, 0.45, l)); // brighter cells get slightly bigger dots
+        float aa = 1.2 / uCell;
+        float dot = 1.0 - smoothstep(r - aa, r + aa, length(f));
+        vec3 back = vec3(0.012, 0.02, 0.016) + col * 0.06;
+        c = mix(back, col, dot);
+      } else if (uMode < 0.5) {
         vec3 ink = vec3(0.055, 0.075, 0.06), paper = vec3(0.90, 0.92, 0.84);
         float m = smoothstep(0.10, 0.55, l);          // spread the forest's mid-tones across the full range
         m = clamp(m - smoothstep(0.08, 0.25, e) * 0.7, 0.0, 1.0); // strong edges become ink lines
@@ -323,7 +337,7 @@ export function createPipeline({ renderer, scene, camera, water, sun, quality, s
       const pr = renderer.getPixelRatio();
       fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
       dither.uniforms.uRes.value.set(w * pr, h * pr);
-      dither.uniforms.uCell.value = Math.max(2, Math.round(2.5 * pr));
+      dither.uniforms.uCell.value = dither.uniforms.uMode.value > 1.5 ? Math.max(3, Math.round(4.5 * pr)) : Math.max(2, Math.round(2.5 * pr));
     },
     render(dt, time) {
       grade.uniforms.uTime.value = still ? 0.37 : time;

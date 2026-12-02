@@ -197,11 +197,11 @@ const toggles = {
   dither: (on) => { pipeline.dither.enabled = on; },
   drift: (on) => { controls.autoRotate = on; controls.autoRotateSpeed = 0.3; },
 };
-{ // ?dither=1 (four greens) or ?dither=mono (1-bit ink and paper) starts in the dithered look
+{ // ?dither=1 (real colours), ?dither=green (four greens) or ?dither=mono (1-bit) starts in the dithered look
   const d = new URLSearchParams(location.search).get('dither');
   if (d) {
     pipeline.dither.enabled = true;
-    pipeline.dither.uniforms.uMode.value = d === 'mono' ? 0 : 1;
+    pipeline.dither.uniforms.uMode.value = d === 'mono' ? 0 : d === 'green' ? 1 : 2;
     document.querySelector('[data-toggle="dither"]')?.setAttribute('aria-pressed', 'true');
   }
 }
