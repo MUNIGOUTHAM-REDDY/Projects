@@ -1,4 +1,4 @@
-// Intro splash: an animated "MUNI MADAGODU" loading screen shown for at least 15 s on every load,
+// Intro splash: an animated "MUNI GOUTHAM" loading screen shown for at least 15 s on every load,
 // and until the 3D scene is ready. To remove it, delete this file and the
 // <script src="intro.js"> line in index.template.html, then rebuild.
 const CSS = `
@@ -44,7 +44,7 @@ const CSS = `
 `;
 
 const MARKUP = `
-<div id="intro" role="status" aria-label="MUNI MADAGODU — loading">
+<div id="intro" role="status" aria-label="MUNI GOUTHAM — loading">
   <div class="wrap">
     <h2 class="name" aria-hidden="true"></h2>
     <p class="tag">Hidden River &middot; real-time forest</p>
@@ -63,7 +63,7 @@ const startIntro = () => {
   document.body.insertAdjacentHTML('afterbegin', MARKUP);
   const intro = document.getElementById('intro');
   if (/[?&]still=1/.test(location.search)) { intro.remove(); return; }
-  const NAME = 'MUNI MADAGODU', MIN_MS = 15000;
+  const NAME = 'MUNI GOUTHAM', MIN_MS = 15000;
   const h = intro.querySelector('.name');
   let i = 0;
   NAME.split(' ').forEach((w, wi) => {

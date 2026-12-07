@@ -31,4 +31,5 @@ cpSync('.opt', 'dist/assets', { recursive: true });
 rmSync('dist/assets/.stamp');
 // Optional intro splash; remove intro.js (and its <script> tag) to drop it.
 if (existsSync('intro.js')) cpSync('intro.js', 'dist/intro.js');
+if (existsSync('audio.js')) cpSync('audio.js', 'dist/audio.js');
 console.log(`dist/index.html ${(html.length / 1024).toFixed(1)} KB`);
