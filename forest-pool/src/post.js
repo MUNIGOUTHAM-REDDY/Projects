@@ -267,7 +267,7 @@ class ScenePass extends Pass {
     const { scene, camera, water, sun } = this;
     const oldAuto = renderer.autoClear;
     // The sun does not move; the shadow map only needs refreshing for the sway of branches, a few times a second.
-    if (this.still || (this.frame2 = (this.frame2 || 0) + 1) % TIER.shadowEvery === 1) renderer.shadowMap.needsUpdate = true;
+    if (this.still || (this.frame2 = (this.frame2 || 0) + 1) % TIER.shadowEvery === 1) { renderer.shadowMap.needsUpdate = true; (window.__stat ||= { shadow: 0, mirror: 0 }).shadow++; }
     camera.layers.set(0);
     renderer.autoClear = true;
     renderer.setRenderTarget(this.rtScene);

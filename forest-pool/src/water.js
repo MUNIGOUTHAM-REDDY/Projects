@@ -232,6 +232,7 @@ export function excludeFromReflection(water, objects, still) {
     if (!still && f > 0 && (f % 2 !== 1 || ((f - 1) / 2) % TIER.mirrorEvery !== 0)) return;
     const vis = objects.map((o) => o.visible);
     objects.forEach((o) => (o.visible = false));
+    (window.__stat ||= { shadow: 0, mirror: 0 }).mirror++;
     mirrorBegin();
     orig.apply(this, args);
     mirrorEnd();

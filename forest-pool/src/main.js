@@ -239,6 +239,7 @@ if (STILL) {
 }
 falling.userData.update(0, STILL ? G.uTime.value : 0, true, camera, controls.target);
 
+const MANUAL = params.has('manual');      // frames are stepped by a test script (window.__step)
 const clock = new THREE.Clock();
 function renderFrame(dt) {
   if (!STILL) G.uTime.value += dt;
@@ -282,9 +283,10 @@ function adapt(raw) {
 function loop() {
   const raw = clock.getDelta();
   const dt = Math.min(0.05, raw);
-  if (ready && !STILL) { renderFrame(dt); if (document.visibilityState === 'visible' && raw < 2 && flag('adapt')) adapt(raw); }
+  if (ready && !STILL && !MANUAL) { renderFrame(dt); if (document.visibilityState === 'visible' && raw < 2 && flag('adapt')) adapt(raw); }
   requestAnimationFrame(loop);
 }
 loop();
 
-window.__scene = { THREE, scene, camera, controls, renderer, trees, setPreset, pipeline, sun, water, chunkStats, updateChunks, tier: TIER };
+window.__step = (dt) => renderFrame(dt);
+window.__scene = { G, THREE, scene, camera, controls, renderer, trees, setPreset, pipeline, sun, water, chunkStats, updateChunks, tier: TIER };
