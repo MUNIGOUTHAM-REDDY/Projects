@@ -27,16 +27,16 @@ const canvas = document.getElementById('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: STILL });
 const SS = Number(params.get('ss') || 0);
 // Phones have dense screens but weak GPUs: render at a steady 1.5x there rather than starting high and collapsing.
-renderer.setPixelRatio(SS || Math.min(devicePixelRatio, TIER.pixelRatio));
+renderer.setPixelRatio(SS || Math.min(devicePixelRatio, TIER.prStart));
 renderer.setSize(innerWidth, innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = Number(params.get('exp') || 1.22);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-setAnisotropy(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+setAnisotropy(Math.min(16, renderer.capabilities.getMaxAnisotropy()));
 
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(FOG_COLOR, Number(params.get("fog") || 0.0105));
+scene.fog = new THREE.FogExp2(FOG_COLOR, Number(params.get("fog") || 0.0078));
 
 const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 500);
 
@@ -84,13 +84,14 @@ const sky = createSky();
 }
 scene.add(sky, terrain, water, trees, rocks, cover, falling, motes);
 excludeFromReflection(water, [motes, falling], STILL);
-// The far ring of trees is grown after the first frames (all at once for a still capture).
-trees.userData.stream(STILL);
+// The far ring of trees is grown here, behind the loading screen, so nothing is built once the scene is moving.
+trees.userData.stream(true);
 
 const pipeline = createPipeline({ renderer, scene, camera, water, sun, quality, still: STILL });
 if (!flag('ao')) pipeline.scenePass.ao = false;
 if (!flag('vol')) pipeline.scenePass.volumetrics = false;
-if (!flag('dof') || isMobile) pipeline.scenePass.dof = false;
+// Depth of field softens most of the frame; it is off unless asked for (?dof=1).
+pipeline.scenePass.dof = params.get('dof') === '1' && !isMobile;
 // Film grain reads as noise/shimmer on small, lower-resolution phone renders.
 if (isMobile) pipeline.grade.uniforms.uGrain.value = 0.0;
 
@@ -105,7 +106,8 @@ const PRESETS = {
 
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
-controls.dampingFactor = 0.07;
+controls.dampingFactor = 0.07;                       // per frame at 60 fps; rescaled each frame so the glide lasts the same at any frame rate
+const DAMP_RATE = -Math.log(1 - 0.07) * 60;
 controls.maxDistance = 60;
 controls.minDistance = 0.3;
 controls.rotateSpeed = 0.6;
@@ -174,10 +176,18 @@ manager.onProgress = (_, loaded, total) => {
   if (ui.pct) ui.pct.textContent = `${p}%`;
 };
 // Ready once every model has been turned into meshes and the textures those meshes asked for have arrived.
-let ready = false, modelsDone = false, queueEmpty = false;
+let ready = false, live = false, modelsDone = false, queueEmpty = false;
 function start() {
   if (ready || !modelsDone || !queueEmpty) return;
   ready = true;
+  if (!STILL) {
+    // Draw a few frames behind the loading screen: shaders compile, the shadow map and the mirror fill in, and
+    // only then is the scene revealed, already running smoothly.
+    let n = 0;
+    const warm = () => { renderFrame(0); if (++n < 4) requestAnimationFrame(warm); else { ui.loader?.classList.add('done'); clock.getDelta(); live = true; } };
+    requestAnimationFrame(warm);
+    return;
+  }
   ui.loader?.classList.add('done');
   if (STILL) {
     // Let shaders compile, the shadow map and the reflection settle before capture.
@@ -254,6 +264,7 @@ function renderFrame(dt) {
     if (tween.t >= 1) tween = null;
   }
   walk(dt);
+  if (dt > 0) controls.dampingFactor = 1 - Math.exp(-DAMP_RATE * dt);
   controls.update(dt);
   keepAboveGround();
   if (!STILL) falling.userData.update(dt, G.uTime.value, false, camera, controls.target);
@@ -265,28 +276,58 @@ function renderFrame(dt) {
   cu.uAperture.value = focus > 0 ? 1 : 0.6;
   pipeline.render(dt, G.uTime.value);
 }
-// Dynamic resolution: if the GPU cannot hold a smooth frame rate, trade pixels for it (and take them back when it can).
-// Sharpness matters more than foliage density, so foliage is thinned first and resolution has a high floor.
-// Resolution only ever steps down (never back up), so the image doesn't pulse between sharp and soft.
-const PR_MAX = renderer.getPixelRatio(), PR_MIN = Math.min(PR_MAX, TIER.prMin);
-const DETAIL_MIN = isMobile ? 0.25 : 0.45;
-let ema = 1 / 60, sinceAdjust = 0, detail = 1;
+// Resolution. Changing it reallocates every render target (a visible hitch), so it is decided once, early, and
+// then held: the first two seconds are timed and the pixel ratio is set to what the device can carry.
+// After that it only moves if the frame rate is clearly wrong for seconds on end: a step down when it stays slow,
+// and (at most twice) a trial step up when it has been running at the display's full rate; a trial that costs
+// frames is undone and never repeated.
+const PR_CAP = SS || Math.min(devicePixelRatio, TIER.pixelRatio), PR_MIN = Math.min(PR_CAP, TIER.prMin);
+const DETAIL_MIN = isMobile ? 0.4 : 0.6;
+const ad = { t: 0, n: 0, sum: 0, phase: 'settle', detail: 1, ups: 0, trial: null, lockUp: false, changes: 0 };
+function setPR(pr) { renderer.setPixelRatio(pr); resize(); ad.changes++; }
 function adapt(raw) {
-  ema += (raw - ema) * 0.05;
-  if (++sinceAdjust < 60) return;
-  if (ema <= 1 / 28) return;
+  ad.t += raw;
+  if (ad.phase === 'settle' && ad.t < 0.5) return;            // the very first frames are not representative
+  ad.n++; ad.sum += raw;
+  const span = ad.phase === 'settle' ? 1.5 : ad.trial ? 3 : 5;
+  if (ad.sum < span) return;
+  const avg = ad.sum / ad.n; ad.n = 0; ad.sum = 0;
   const pr = renderer.getPixelRatio();
-  // too slow: first thin the instanced foliage (it dominates the triangle count), then shed pixels
-  if (detail > DETAIL_MIN) { detail = Math.max(DETAIL_MIN, detail - 0.15); setDetail(detail); sinceAdjust = 0; ema = 1 / 40; return; }
-  if (pr > PR_MIN) { renderer.setPixelRatio(Math.max(PR_MIN, pr * 0.85)); resize(); sinceAdjust = 0; ema = 1 / 40; }
+  if (ad.phase === 'settle') {
+    ad.phase = 'hold';
+    const slow = avg / (1 / 55);                              // > 1: missing 55 fps
+    if (slow > 1.15) {
+      const want = Math.max(PR_MIN, pr / Math.sqrt(slow));
+      if (want < pr - 0.04) setPR(want);
+      ad.lockUp = true;                                       // a device that had to give up pixels is never asked to take them back
+      if (slow > 2.2) { ad.detail = DETAIL_MIN; setDetail(ad.detail); }
+      else if (slow > 1.6) { ad.detail = (1 + DETAIL_MIN) / 2; setDetail(ad.detail); }
+    }
+    return;
+  }
+  if (ad.trial) {                                             // judging a step up
+    if (avg > 1 / 50) { setPR(ad.trial); ad.lockUp = true; }
+    ad.trial = null;
+    return;
+  }
+  if (avg > 1 / 27) {                                         // slow for five seconds running
+    if (pr > PR_MIN + 0.01) { setPR(Math.max(PR_MIN, Math.min(pr * 0.85, pr / Math.sqrt(avg * 50)))); ad.lockUp = true; }   // one decisive step, not a staircase
+    else if (ad.detail > DETAIL_MIN) { ad.detail = DETAIL_MIN; setDetail(ad.detail); }
+  } else if (avg < 1 / 57 && !ad.lockUp && ad.ups < 2 && pr < PR_CAP - 0.01 && ad.detail === 1) {
+    ad.ups++; ad.trial = pr; setPR(Math.min(PR_CAP, pr * 1.16));
+  }
 }
+// Frame time is smoothed before it drives the animation, so an uneven frame does not show as a lurch in the
+// wind, the camera glide or the drift.
+let dtS = 1 / 60;
 function loop() {
   const raw = clock.getDelta();
-  const dt = Math.min(0.05, raw);
-  if (ready && !STILL && !MANUAL) { renderFrame(dt); if (document.visibilityState === 'visible' && raw < 2 && flag('adapt')) adapt(raw); }
+  dtS += (Math.min(0.1, raw) - dtS) * 0.2;
+  const dt = Math.min(0.066, Math.abs(raw - dtS) < dtS * 0.5 ? dtS : raw);
+  if (live && !STILL && !MANUAL) { renderFrame(dt); if (document.visibilityState === 'visible' && raw < 1 && flag('adapt')) adapt(raw); }
   requestAnimationFrame(loop);
 }
 loop();
 
 window.__step = (dt) => renderFrame(dt);
-window.__scene = { G, THREE, scene, camera, controls, renderer, trees, setPreset, pipeline, sun, water, chunkStats, updateChunks, tier: TIER };
+window.__scene = { G, ad, adapt, THREE, scene, camera, controls, renderer, trees, setPreset, pipeline, sun, water, chunkStats, updateChunks, tier: TIER };

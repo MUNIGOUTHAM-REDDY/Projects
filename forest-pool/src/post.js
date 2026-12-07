@@ -131,11 +131,11 @@ const CompositeShader = {
         float t = length(rd); rd /= t;
         float b = 0.5;                                      // thick in the first few metres, gone in the crowns
         float ry = abs(rd.y) < 1e-3 ? 1e-3 : rd.y;
-        float od = 0.011 * (0.7 + 0.6 * vnoise(vp.xy * 0.0 + (ro + rd * min(t, 30.0)).xz * 0.07)) * exp(-b * max(ro.y, 0.0)) * (1.0 - exp(-b * ry * t)) / (b * ry);
+        float od = 0.0075 * (0.7 + 0.6 * vnoise(vp.xy * 0.0 + (ro + rd * min(t, 30.0)).xz * 0.07)) * exp(-b * max(ro.y, 0.0)) * (1.0 - exp(-b * ry * t)) / (b * ry);
         float f = (1.0 - exp(-max(od, 0.0))) * uMist;
         float mu = max(dot(rd, uSunDir), 0.0);
         vec3 mist = vec3(0.105, 0.17, 0.165) + vec3(0.3, 0.23, 0.11) * pow(mu, 3.0);
-        col = mix(col, mist, clamp(f, 0.0, 0.62) * smoothstep(2.0, 14.0, t));   // near foliage keeps its colour
+        col = mix(col, mist, clamp(f, 0.0, 0.55) * smoothstep(5.0, 24.0, t));   // near foliage keeps its colour
       }
       if (uVolOn > 0.5) {
         vec2 px = 1.0 / uRes;
@@ -154,13 +154,22 @@ const CompositeShader = {
 };
 
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.34 }, uSat: { value: 1.07 }, uGrain: { value: 0.035 }, uTime: { value: 0 } },
+  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.34 }, uSat: { value: 1.07 }, uGrain: { value: 0.02 }, uTime: { value: 0 }, uPx: { value: new THREE.Vector2(1, 1) }, uSharp: { value: 0 } },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float uVig, uSat, uGrain, uTime; varying vec2 vUv;
+    uniform sampler2D tDiffuse; uniform float uVig, uSat, uGrain, uTime, uSharp; uniform vec2 uPx; varying vec2 vUv;
     float h(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
     void main(){
       vec3 c = texture2D(tDiffuse, vUv).rgb;
+      if (uSharp > 0.0) {
+        // contrast-adaptive sharpening: strongest on soft detail, backing off where contrast is already high (no halos)
+        vec3 n = texture2D(tDiffuse, vUv + vec2(0.0, uPx.y)).rgb, s = texture2D(tDiffuse, vUv - vec2(0.0, uPx.y)).rgb;
+        vec3 e = texture2D(tDiffuse, vUv + vec2(uPx.x, 0.0)).rgb, w = texture2D(tDiffuse, vUv - vec2(uPx.x, 0.0)).rgb;
+        vec3 mn = min(c, min(min(n, s), min(e, w))), mx = max(c, max(max(n, s), max(e, w)));
+        vec3 amp = sqrt(clamp(min(mn, 1.0 - mx) / max(mx, vec3(1e-4)), 0.0, 1.0));
+        vec3 wgt = amp * (-1.0 / mix(8.0, 5.0, uSharp));
+        c = clamp((c + (n + s + e + w) * wgt) / (1.0 + 4.0 * wgt), 0.0, 1.0);
+      }
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
       // filmic toe/shoulder, then a gentle split tone: cool green-teal shadows, warm highlights
       c = max(c - 0.014, 0.0) * 1.014;                  // seat the blacks
@@ -236,7 +245,8 @@ class ScenePass extends Pass {
     const depth = () => { const d = new THREE.DepthTexture(1, 1); d.type = THREE.UnsignedIntType; d.format = THREE.DepthFormat; d.minFilter = d.magFilter = THREE.NearestFilter; return d; };
     this.depthTexture = depth();
     const opt = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
-    this.rtScene = new THREE.WebGLRenderTarget(1, 1, { ...opt, depthTexture: this.depthTexture });
+    // Multisampled where the tier affords it: clean edges without a blur pass, and alpha-to-coverage for the foliage.
+    this.rtScene = new THREE.WebGLRenderTarget(1, 1, { ...opt, depthTexture: this.depthTexture, samples: TIER.msaa });
     this.rtComp = new THREE.WebGLRenderTarget(1, 1, { ...opt, depthTexture: this.depthTexture });
     this.rtVol = new THREE.WebGLRenderTarget(1, 1, { ...opt, depthBuffer: false });
     this.aoScale = 0.5;                               // AO is low-frequency: half resolution, then a depth-aware blur
@@ -266,8 +276,14 @@ class ScenePass extends Pass {
   render(renderer, writeBuffer) {
     const { scene, camera, water, sun } = this;
     const oldAuto = renderer.autoClear;
-    // The sun does not move; the shadow map only needs refreshing for the sway of branches, a few times a second.
-    if (this.still || (this.frame2 = (this.frame2 || 0) + 1) % TIER.shadowEvery === 1) { renderer.shadowMap.needsUpdate = true; (window.__stat ||= { shadow: 0, mirror: 0 }).shadow++; }
+    // The sun does not move, so the shadow camera never does either (no shimmer from a sliding shadow frustum).
+    // Desktop redraws the map every other frame (branches sway in it), alternating with the water's mirror.
+    // Phones draw it only when the set of casters changes; their casters hold still in the shadow pass.
+    const f = (this.frame2 = (this.frame2 || 0) + 1);
+    if (this.still || G.shadowDirty || (TIER.shadowEvery > 0 && f % TIER.shadowEvery === 1)) {
+      renderer.shadowMap.needsUpdate = true; G.shadowDirty = false;
+      (window.__stat ||= { shadow: 0, mirror: 0 }).shadow++;
+    }
     camera.layers.set(0);
     renderer.autoClear = true;
     renderer.setRenderTarget(this.rtScene);
@@ -276,7 +292,7 @@ class ScenePass extends Pass {
 
     // ambient occlusion -> rtComp (shares the depth buffer, so the water can depth-test against the scene)
     if (this.ao) this.gtao.render(renderer, this.rtComp, this.rtScene);
-    else { this.copyMat.uniforms.t.value = this.rtScene.texture; this.fsq.material = this.copyMat; renderer.setRenderTarget(this.rtComp); this.fsq.render(renderer); }
+    else { this.copyMat.uniforms.t.value = this.rtScene.texture; this.fsq.material = this.copyMat; renderer.autoClear = false; renderer.setRenderTarget(this.rtComp); this.fsq.render(renderer); }   // no clear: the depth buffer is shared, the water must still be hidden by what stands in front of it
 
     // river surface
     const wu = water.material.uniforms;
@@ -296,7 +312,7 @@ class ScenePass extends Pass {
       u.uShadowMatrix.value.copy(sun.shadow.matrix);
       u.uProjInv.value.copy(camera.projectionMatrixInverse);
       u.uCamWorld.value.copy(camera.matrixWorld);
-      u.uSeed.value = this.still ? 0 : (this.frame++ % 8);
+      u.uSeed.value = 0;                                // a fixed sampling pattern: no crawling noise in the light shafts
       this.fsq.material = this.volMat;
       renderer.setRenderTarget(this.rtVol);
       this.fsq.render(renderer);
@@ -325,6 +341,7 @@ export function createPipeline({ renderer, scene, camera, water, sun, quality, s
   const fxaa = new ShaderPass(FXAAShader);
   if (TIER.fxaa) composer.addPass(fxaa);
   const grade = new ShaderPass(GradeShader);
+  grade.uniforms.uSharp.value = TIER.sharpen;
   composer.addPass(grade);
   const dither = new ShaderPass(DitherShader);
   dither.enabled = false;
@@ -336,6 +353,7 @@ export function createPipeline({ renderer, scene, camera, water, sun, quality, s
       composer.setSize(w, h);
       const pr = renderer.getPixelRatio();
       fxaa.material.uniforms.resolution.value.set(1 / (w * pr), 1 / (h * pr));
+      grade.uniforms.uPx.value.set(1 / (w * pr), 1 / (h * pr));
       dither.uniforms.uRes.value.set(w * pr, h * pr);
       dither.uniforms.uCell.value = dither.uniforms.uMode.value > 1.5 ? Math.max(2, Math.round(2 * pr)) : Math.max(2, Math.round(2.5 * pr));
     },

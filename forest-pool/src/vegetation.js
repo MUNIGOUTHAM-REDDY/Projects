@@ -229,7 +229,7 @@ export function createGroundCover() {
     litter.add(m4, c[0] * v, c[1] * v, c[2] * v, 0, 0, Math.floor(r() * 4));
     n++;
   }
-  const lm = litter.build(leafGeometry({ petiole: false, flat: true }), litterMaterials(), { cell: 24, lod: { tag: 'litter', full: 12, zero: 30, min: 0 } });
+  const lm = litter.build(leafGeometry({ petiole: false, flat: true, quad: TIER.name === 'mobile' }), litterMaterials(), { cell: 24, lod: { tag: 'litter', full: 12, zero: 30, min: 0 } });
   group.add(lm);
 
   for (const [fx, fz, fs] of [[-3.7, -9.5, 1.5], [-3.0, -10.4, 1.2], [-4.4, -10.3, 1.3], [-3.4, -11.3, 1.0]]) addFern(fx, fz, fs);   // fern clump by the far-bank viewpoint

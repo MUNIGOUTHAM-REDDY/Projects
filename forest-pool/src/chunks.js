@@ -3,8 +3,27 @@
 // mirror camera). A few times a second each chunk's level of detail is re-evaluated from its distance to the
 // camera: instances are stored in an order where any prefix is an even sample, so "less detail" is just a
 // smaller draw count, and beyond its range a chunk is not drawn at all.
+// Nothing blinks: every instance knows the distance at which it leaves (aFade) and shrinks to nothing as the
+// viewer approaches that distance, in the vertex shader, per instance. The draw count set here is only a
+// conservative bound on what the shader still shows.
 import * as THREE from 'three';
 import { TIER } from './tier.js';
+import { G, chain } from './shaders.js';
+
+// Per-instance distance fade, added once to every material used by a chunked batch (and its shadow material).
+function fadePatch(mat) {
+  if (!mat || mat.userData.lodFade) return;
+  mat.userData.lodFade = true;
+  chain(mat, 'lodfade', (s) => {
+    s.uniforms.uEyeL = G.uEye;
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nattribute float aFade; uniform vec3 uEyeL;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          if (aFade > 0.0) transformed *= 1.0 - smoothstep(aFade * 0.8, aFade, distance((modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz, uEyeL));
+        #endif`);
+  });
+}
 
 const chunks = [];
 let lastT = -1;
@@ -21,7 +40,8 @@ function register(mesh, centre, radius, lod, n) {
   const c = { mesh, centre, radius, lod: { full: 1e9, zero: 1e9, min: 0, shadow: 0, mirror: 0, mirrorDist: 1e9, adaptive: false, ...lod }, n, frac: -1, live: n, d: 0 };
   if (mesh.isInstancedMesh) c.lod.mirror *= TIER.mirrorK;
   if (!TIER.foliageShadows && c.lod.adaptive) c.lod.shadow = 0;      // phones: the canopy gobo stands in for leaf shadows
-  c.lod.full *= TIER.dist; c.lod.zero *= TIER.dist; if (c.lod.mirrorDist < 1e8) c.lod.mirrorDist *= TIER.dist;
+  if (!c.lod.abs) { c.lod.full *= TIER.dist; c.lod.zero *= TIER.dist; }
+  if (c.lod.mirrorDist < 1e8) c.lod.mirrorDist *= TIER.dist;
   mesh.userData.chunk = c; mesh.userData.tag = c.lod.tag || 'chunk';
   // only chunks inside the sun's shadow box ever cast
   const inShadow = Math.hypot(centre.x - SHADOW.x, centre.z - SHADOW.z) < SHADOW.r * 1.25 + radius;
@@ -32,6 +52,7 @@ function register(mesh, centre, radius, lod, n) {
   }
   chunks.push(c);
   lastT = -1; lastPos.set(1e9, 0, 0);       // re-evaluate on the next frame
+  if (mesh.castShadow) G.shadowDirty = true;
   return c;
 }
 
@@ -47,6 +68,7 @@ export function buildChunks(geometry, material, data, { cell = 16, lod = {}, dep
   const group = new THREE.Group();
   const { n, M, C, attrs = {}, key = null } = data;
   if (!n) return group;
+  fadePatch(material); fadePatch(depthMaterial);
   cell *= TIER.cellScale;                       // weaker devices: fewer, larger batches
   const cells = new Map();
   for (let i = 0; i < n; i++) {
@@ -80,6 +102,17 @@ export function buildChunks(geometry, material, data, { cell = 16, lod = {}, dep
       for (let q = 0; q < m; q++) for (let e = 0; e < size; e++) a[q * size + e] = src[ids[q] * size + e];
       g.setAttribute(name, new THREE.InstancedBufferAttribute(a, size));
     }
+    {
+      // the distance at which each instance has left: rank q of m leaves when the kept fraction f(d) drops below q/m
+      const L = { full: 1e9, zero: 1e9, min: 0, ...lod };
+      const sc = L.abs ? 1 : TIER.dist, full = L.full * sc, zero = L.zero * sc;
+      const a = new Float32Array(m);
+      for (let q = 0; q < m; q++) {
+        const rank = (q + 0.5) / m;
+        a[q] = rank < L.min ? (L.keepFar || L.hide === false ? 1e6 : zero * 2.2) : zero > 1e8 ? 1e6 : full + (zero - full) * (1 - rank) / Math.max(1e-6, 1 - L.min);
+      }
+      g.setAttribute('aFade', new THREE.InstancedBufferAttribute(a, 1));
+    }
     if (!geometry.boundingSphere) geometry.computeBoundingSphere();
     const sphere = box.getBoundingSphere(new THREE.Sphere());
     sphere.radius += geometry.boundingSphere.radius * maxS + pad;      // instance extent + wind
@@ -93,9 +126,10 @@ export function buildChunks(geometry, material, data, { cell = 16, lod = {}, dep
   return group;
 }
 
-// Re-evaluate levels of detail. Cheap (a few hundred distance tests) and only run a few times a second.
+// Re-evaluate levels of detail: a few hundred distance tests, every frame, so counts follow the viewer continuously.
 export function updateChunks(camera, time, force = false) {
-  if (!force && Math.abs(time - lastT) < 0.25 && lastPos.distanceToSquared(camera.position) < 4) return;
+  G.uEye.value.copy(camera.position);
+  if (!force && lastT >= 0 && lastPos.distanceToSquared(camera.position) < 0.01) return;
   lastT = time; lastPos.copy(camera.position);
   for (const c of chunks) {
     const d = Math.max(0, c.centre.distanceTo(camera.position) - c.radius);
@@ -103,14 +137,13 @@ export function updateChunks(camera, time, force = false) {
     const { full, zero, min } = c.lod;
     let f = d <= full ? 1 : d >= zero ? min : 1 - (1 - min) * (d - full) / (zero - full);
     if (min > 0 && d > zero * 2.2 && c.lod.hide !== false) f = c.lod.keepFar ? min : 0;
-    // hysteresis: a chunk that is already hidden stays hidden until clearly back inside its range; small changes are ignored
-    if (c.frac === 0 && d > zero * 0.94 && min === 0) f = 0;
-    if (c.frac >= 0 && f > 0 && c.frac > 0 && Math.abs(f - c.frac) < 0.07 && f !== 1) continue;
     c.frac = f;
     const k = c.lod.adaptive ? detail : 1;
-    c.live = c.mesh.isInstancedMesh ? Math.floor(c.n * f * k) : (f > 0 ? 1 : 0);
-    c.mesh.visible = c.live > 0;
-    if (c.mesh.isInstancedMesh) c.mesh.count = Math.max(1, c.live);
+    const live = c.mesh.isInstancedMesh ? Math.min(c.n, Math.ceil(c.n * f * k)) : (f > 0 ? 1 : 0);
+    if (live === c.live && c.mesh.visible === live > 0) continue;
+    c.live = live;
+    c.mesh.visible = live > 0;
+    if (c.mesh.isInstancedMesh) c.mesh.count = Math.max(1, live);
   }
 }
 

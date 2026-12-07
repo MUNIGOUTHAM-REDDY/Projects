@@ -16,7 +16,7 @@ export function tex(path, { srgb = true, repeat = true, flipY = true } = {}) {
   const t = loader.load(url);
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = TIER.halfTextures ? Math.min(2, maxAniso) : maxAniso;
+  t.anisotropy = TIER.halfTextures ? Math.min(4, maxAniso) : maxAniso;
   t.flipY = flipY;
   cache.set(key, t);
   return t;

@@ -14,7 +14,7 @@ import { TIER } from './tier.js';
 const LEAF_V0 = 0.07, LEAF_V1 = 0.95;
 const leafHalfWidth = (t) => 0.30 * Math.pow(Math.max(0, Math.sin(Math.PI * Math.pow(t, 0.8))), 0.85) * (1 - 0.22 * t * t);
 
-export function leafGeometry({ petiole = true, flat = false } = {}) {
+export function leafGeometry({ petiole = true, flat = false, quad = false } = {}) {
   // Local frame: petiole base at the origin, leaf runs along +Y (unit length), upper face toward +Z.
   // The outline comes from the texture's alpha, so the mesh only needs the fold and the droop: 8 triangles.
   const pet = 0.12, blade = 1 - pet;
@@ -27,7 +27,7 @@ export function leafGeometry({ petiole = true, flat = false } = {}) {
     const y = pet + t * blade;
     const droop = -0.16 * t * t + 0.03 * t;             // tip curls down
     const fold = 0.26;                                   // V-fold along the midrib
-    for (let s = -1; s <= 1; s++) {
+    for (let s = -1; s <= 1; s += quad ? 2 : 1) {
       const x = s * hw * blade;
       pos.push(x, y, droop * blade + Math.abs(s) * hw * blade * fold);
       uv.push(0.5 + s * hw * L / 0.5, LEAF_V0 + t * L);
@@ -35,7 +35,8 @@ export function leafGeometry({ petiole = true, flat = false } = {}) {
   }
   for (let i = 0; i < st.length - 1; i++) {
     const a = i * 3;
-    idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3, a + 1, a + 2, a + 4, a + 2, a + 5, a + 4);
+    if (quad) idx.push(0, 1, 2, 1, 3, 2);            // a single flat quad
+    else idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3, a + 1, a + 2, a + 4, a + 2, a + 5, a + 4);
   }
   if (petiole) {
     // a thin strip textured from the midrib
@@ -136,7 +137,7 @@ export function leafMaterials() {
   const map = tex(A('leaf_atlas.webp'), { repeat: false });
   const nrm = TIER.halfTextures ? null : tex(A('leaf_atlas_n.jpg'), { srgb: false, repeat: false });
   const mat = new THREE.MeshStandardMaterial({
-    map, normalMap: nrm, normalScale: new THREE.Vector2(0.8, 0.8), alphaTest: 0.5, side: THREE.DoubleSide,
+    map, normalMap: nrm, normalScale: new THREE.Vector2(0.8, 0.8), alphaTest: 0.5, alphaToCoverage: TIER.msaa > 0, side: THREE.DoubleSide,
     roughness: 0.54, metalness: 0, envMapIntensity: 0.55,
   });
   atlasPatch(mat, 4, 1, 'm');
@@ -153,7 +154,7 @@ export function cardMaterials(name, cols, rows) {
   const map = tex(A(`${name}.webp`), { repeat: false });
   const nrm = TIER.halfTextures ? null : tex(A(`${name}_n.jpg`), { srgb: false, repeat: false });
   const mat = new THREE.MeshStandardMaterial({
-    map, normalMap: nrm, normalScale: new THREE.Vector2(1.0, 1.0), alphaTest: 0.5, side: THREE.DoubleSide,
+    map, normalMap: nrm, normalScale: new THREE.Vector2(1.0, 1.0), alphaTest: 0.5, alphaToCoverage: TIER.msaa > 0, side: THREE.DoubleSide,
     roughness: 0.8, metalness: 0, envMapIntensity: 0.4,
   });
   atlasPatch(mat, cols, rows, 'm');
@@ -202,7 +203,7 @@ export function plantMaterials(dir, { amount = 0.05, flutter = 0.004, tint = [1,
   const map = tex(A(`models/${dir}/diff.webp`), { repeat: false, flipY: false });
   const nrm = TIER.halfTextures ? null : tex(A(`models/${dir}/nor.jpg`), { srgb: false, repeat: false, flipY: false });
   const mat = new THREE.MeshStandardMaterial({
-    map, normalMap: nrm, normalScale: new THREE.Vector2(normalScale, normalScale), alphaTest: 0.5, side: THREE.DoubleSide,
+    map, normalMap: nrm, normalScale: new THREE.Vector2(normalScale, normalScale), alphaTest: 0.5, alphaToCoverage: TIER.msaa > 0, side: THREE.DoubleSide,
     roughness: 0.6, metalness: 0, envMapIntensity: 0.8, color: new THREE.Color(...tint),
   });
   foliageShading(mat, { card: true });
@@ -221,7 +222,7 @@ export function litterMaterials() {
   if (litterMats) return litterMats;
   const map = tex(A('leaf_atlas.webp'), { repeat: false });
   const nrm = TIER.halfTextures ? null : tex(A('leaf_atlas_n.jpg'), { srgb: false, repeat: false });
-  const mat = new THREE.MeshStandardMaterial({ map, normalMap: nrm, normalScale: new THREE.Vector2(0.45, 0.45), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8, metalness: 0, envMapIntensity: 0.35 });
+  const mat = new THREE.MeshStandardMaterial({ map, normalMap: nrm, normalScale: new THREE.Vector2(0.45, 0.45), alphaTest: 0.5, alphaToCoverage: TIER.msaa > 0, side: THREE.DoubleSide, roughness: 0.8, metalness: 0, envMapIntensity: 0.35 });
   underwater(mat, { wet: false });
   atlasPatch(mat, 4, 1, 'm');
   // dead leaves: keep the veins and blotches, lose the chlorophyll; the instance colour supplies the hue

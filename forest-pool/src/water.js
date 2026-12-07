@@ -172,12 +172,12 @@ const WaterShader = {
 function ribbonGeometry() {
   const { n, xs, zs, ws, tx, tz, ss } = RIVER_SAMPLES;
   const pos = [], idx = [], sd = [], tt = [];
-  const ACROSS = 14;
+  const ACROSS = TIER.name === 'mobile' ? 10 : 14, SKIP = TIER.name === 'mobile' ? 2 : 1;
   let c = 0;
   for (let i = 0; i < n; i++) {
     // dense where people look (0.5 m stations), coarse far up- and downstream
     const near = Math.hypot(xs[i] + 1, zs[i] + 5) < 45;
-    if (!near && i % 4 !== 0) continue;
+    if (near ? i % SKIP !== 0 : i % 4 !== 0) continue;
     const w = ws[i] + 4.5;
     for (let k = 0; k <= ACROSS; k++) {
       const d = -w + (2 * w * k) / ACROSS;
@@ -227,12 +227,14 @@ export function excludeFromReflection(water, objects, still) {
   const orig = water.onBeforeRender;
   let frame = 0;
   water.onBeforeRender = function (...args) {
-    // The shadow map refreshes on odd frames, the mirror on even ones, so no frame pays for both.
+    // Desktop: the shadow map refreshes on odd frames, the mirror on even ones, so no frame pays for both and every
+    // frame costs about the same. Phones: the shadow map is static, the (small) mirror is redrawn every frame.
+    // A skipped frame keeps the previous mirror with its own projection, so the reflection stays put on the water.
     const f = frame++;
-    if (!still && f > 0 && (f % 2 !== 1 || ((f - 1) / 2) % TIER.mirrorEvery !== 0)) return;
+    if (!still && f > 0 && f % TIER.mirrorEvery !== TIER.mirrorEvery - 1) return;
+    (window.__stat ||= { shadow: 0, mirror: 0 }).mirror++;
     const vis = objects.map((o) => o.visible);
     objects.forEach((o) => (o.visible = false));
-    (window.__stat ||= { shadow: 0, mirror: 0 }).mirror++;
     mirrorBegin();
     orig.apply(this, args);
     mirrorEnd();

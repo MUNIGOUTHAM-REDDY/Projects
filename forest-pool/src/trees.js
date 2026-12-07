@@ -65,6 +65,26 @@ const smoothPath = (ctrl, perMetre = 5) => {
   return new Path(c.getSpacedPoints(Math.max(3, Math.ceil(c.getLength() * perMetre))));
 };
 
+// A trunk: rings packed close together where it meets the ground (so the root flare is real geometry on every
+// tier), then evenly spaced. `under` is how far below the ground the first control point sits.
+const smoothTrunk = (ctrl, perMetre, under = 0.6) => {
+  const c = new THREE.CatmullRomCurve3(ctrl, false, 'centripetal');
+  c.arcLengthDivisions = 80;
+  const L = c.getLength(), ds = [0];
+  for (const h of [0, 0.1, 0.24, 0.45, 0.8, 1.35]) ds.push(under + h);
+  const step = 1 / perMetre;
+  let d = under + 1.35;
+  while (d + step * 1.4 < L) { d += step; ds.push(d); }
+  ds.push(L);
+  return new Path(ds.map((x) => c.getPointAt(Math.min(1, x / L))));
+};
+// Every `stride`-th point of a path (always keeping both ends): cheaper tubes for distant or tiny wood.
+const thin = (path, stride) => {
+  if (stride <= 1 || path.p.length <= 3) return path;
+  const pts = path.p.filter((_, i) => i % stride === 0 || i === path.p.length - 1);
+  return new Path(pts);
+};
+
 class Limb {
   constructor(path, r0, r1, s0, s1, level) { this.path = path; this.r0 = r0; this.r1 = r1; this.s0 = s0; this.s1 = s1; this.level = level; }
   radiusAt(t) { return this.r0 + (this.r1 - this.r0) * Math.pow(t, 0.85); }
@@ -72,22 +92,42 @@ class Limb {
 }
 
 // --- Tube mesh along a limb -------------------------------------------------------
-function tube(limb, { radial = 8, flare = 0, flareLobes = 5, flareH = 0.5, seed = 0, lumps = 0, collar = 0, knots = null, barkTile = 1.2, ground = null, tintV = null } = {}) {
-  const { path } = limb;
-  radial = Math.max(3, Math.round(radial * TIER.woodDetail));
+function tube(limb, { radial = 8, flare = 0, flareLobes = 5, flareH = 0.5, seed = 0, lumps = 0, collar = 0, knots = null, barkTile = 1.2, ground = null, tintV = null, tip = true, stride = 1, minRadial = 3 } = {}) {
+  let path = thin(limb.path, stride);
+  radial = Math.max(minRadial, Math.round(radial * TIER.woodDetail));
+  // Where a limb leaves its parent it is grown, not stuck on: it starts as a closed point a little way back along
+  // the parent's own axis, runs inside the parent, and turns outward, so it emerges gradually the way a real
+  // union does and no open end can ever show. Where it comes out (about one parent radius along) it carries a
+  // collar, a swelling stretched along the parent; that stretch runs straight, so the rings of the swollen base
+  // cannot fold over each other. Rings are added at exactly those places.
+  const pT = limb.pT || null, pR = Math.min(limb.pR || limb.r0 * 1.6, limb.path.L * 0.25);
+  const cLen = collar > 0 ? Math.max(limb.r0 * 2.4, pR * 1.25) : 0;
+  let off = 0, i0 = 0;
+  if (collar > 0) {
+    const L = path.L, base = [0, pR * 0.9, pR + cLen * 0.8, pR + cLen * 1.7].filter((d) => d < L * 0.7);
+    const last = base[base.length - 1], pts = base.map((d) => path.at(d / L));
+    for (let i = 1; i < path.p.length; i++) if (path.cum[i] > last + cLen * 0.5) pts.push(path.p[i]);
+    if (pT) { off = Math.max(limb.r0 * 2.2, pR * 0.9); i0 = 1; pts.unshift(pts[0].clone().addScaledVector(pT, -off)); }
+    path = new Path(pts);
+  }
   const P = path.p, n = P.length;
+  const Tb = V(0, 0, 0);
+  if (collar > 0) { let k = i0 + 1; while (k < n - 1 && path.cum[k] - off < pR + cLen * 1.5) k++; Tb.subVectors(P[k], P[i0]).normalize(); }
   const pos = [], uv = [], sway = [], col = [], idx = [];
   const uRep = Math.max(1, Math.round((2 * Math.PI * limb.r0) / barkTile));
   const N = V(0, 0, 0), B = V(0, 0, 0), T = V(0, 0, 0);
   T.copy(path.tan[0]);
   N.copy(Math.abs(T.y) < 0.9 ? UP : V(1, 0, 0)).addScaledVector(T, -T.dot(Math.abs(T.y) < 0.9 ? UP : V(1, 0, 0))).normalize();
   for (let i = 0; i < n; i++) {
+    const dist = path.cum[i] - off, t = Math.max(0, dist) / (path.L - off);
     T.copy(path.tan[i]);
+    if (collar > 0 && i > i0) T.lerp(Tb, 1 - smoothstep(pR + cLen * 0.8, pR + cLen * 2.2, dist)).normalize();
     N.addScaledVector(T, -N.dot(T)).normalize();
     B.crossVectors(T, N);
-    const t = path.cum[i] / path.L, dist = path.cum[i];
     let r = limb.radiusAt(t);
-    if (collar > 0) r *= 1 + collar * Math.exp(-dist / (limb.r0 * 2.2));
+    const ce = collar > 0 ? (dist <= pR ? smoothstep(0, pR, dist) : Math.exp(-(((dist - pR) / cLen) ** 2))) : 0;
+    if (collar > 0) r *= (1 + collar * ce) * (pT ? Math.max(0.04, smoothstep(-off, pR * 0.85, dist)) : Math.max(0.03, Math.min(1, dist / (pR * 0.9))));
+    if (tip && i === n - 1) r *= 0.04;                       // limbs end in a point, never an open cut
     const sw = limb.swayAt(t);
     const hy = ground === null ? 1e9 : P[i].y - ground;
     for (let j = 0; j <= radial; j++) {
@@ -100,7 +140,7 @@ function tube(limb, { radial = 8, flare = 0, flareLobes = 5, flareH = 0.5, seed 
         const lobe = 0.5 + 0.5 * Math.sin(a * flareLobes + seed + 0.7 * Math.sin(a * 2 + seed * 3));
         const lobe2 = 0.5 + 0.5 * Math.sin(a * (flareLobes + 3) - seed * 2);
         rr *= 1 + flare * f * (0.25 + 0.75 * Math.pow(lobe, 1.6) + 0.2 * lobe2) + 0.1 * flare * Math.exp(-Math.max(0, hy) / (flareH * 4));
-        ao *= 1 - 0.45 * f * (1 - lobe);
+        ao *= 1 - 0.3 * f * (1 - lobe);
       }
       if (lumps > 0) {
         const q = j === radial ? 0 : a; // keep the seam closed
@@ -111,8 +151,10 @@ function tube(limb, { radial = 8, flare = 0, flareLobes = 5, flareH = 0.5, seed 
         const dd = ((dist - k.d) / (k.s * 1.2)) ** 2 + ((da * r) / k.s) ** 2;
         if (dd < 6) { const e = Math.exp(-dd); rr += k.s * 0.42 * (e - 0.55 * Math.exp(-dd * 7)); ao *= 1 - 0.3 * Math.exp(-dd * 5); }
       }
-      if (collar > 0) ao *= 1 - 0.4 * Math.exp(-dist / (limb.r0 * 1.2));
-      pos.push(P[i].x + rr * (ca * N.x + sa * B.x), P[i].y + rr * (ca * N.y + sa * B.y), P[i].z + rr * (ca * N.z + sa * B.z));
+      if (collar > 0) ao *= 1 - 0.22 * ce;
+      let ox = rr * (ca * N.x + sa * B.x), oy = rr * (ca * N.y + sa * B.y), oz = rr * (ca * N.z + sa * B.z);
+      if (pT && ce > 0.01) { const k = (ox * pT.x + oy * pT.y + oz * pT.z) * 1.1 * Math.min(1, collar * 2) * ce; ox += pT.x * k; oy += pT.y * k; oz += pT.z * k; }
+      pos.push(P[i].x + ox, P[i].y + oy, P[i].z + oz);
       uv.push((j / radial) * uRep, dist / barkTile);
       sway.push(sw); if (tintV) col.push(ao * tintV[0], ao * tintV[1], ao * tintV[2]); else col.push(ao, ao, ao);
     }
@@ -181,7 +223,7 @@ function sprout(parent, spec, r) {
     const r0 = Math.max(rTip * 1.5, Math.min(pr * rRatio, 0.006 + L * 0.02));
     const s0 = parent.swayAt(t);
     const child = new Limb(new Path(pts), r0, rTip, s0, s0 + flex * L * L, parent.level + 1);
-    child.tp = t;
+    child.tp = t; child.pT = T.clone(); child.pR = pr;
     out.push(child);
   }
   return out;
@@ -256,7 +298,7 @@ function sprayBranch(limb, cards, r, tint, { spacing = 0.42, size = 0.8, from = 
 }
 
 // --- Bark ---------------------------------------------------------------------------
-function barkMaterial(name, { tint = [1, 1, 1], desat = 0.3, moss = 1, lichen = 0.5, normal = 1.2, mossHeight = 1.6 } = {}) {
+function barkMaterial(name, { tint = [1, 1, 1], desat = 0.3, moss = 1, lichen = 0.5, normal = 1.2, mossHeight = 1.6, fade = null } = {}) {
   const b = pbr(name);
   const mossTex = tex(A('forest_leaves_02_diff.jpg'));
   const mat = new THREE.MeshStandardMaterial({
@@ -264,15 +306,20 @@ function barkMaterial(name, { tint = [1, 1, 1], desat = 0.3, moss = 1, lichen = 
     normalScale: new THREE.Vector2(normal, normal), envMapIntensity: 0.8,
   });
   underwater(mat);
-  chain(mat, 'bark' + name + moss + lichen + desat + mossHeight, (s) => {
-    Object.assign(s.uniforms, { tMossB: { value: mossTex }, tBakeB: G.tBake, uBakeB: G.uBake });
+  chain(mat, 'bark' + name + moss + lichen + desat + mossHeight + fade, (s) => {
+    Object.assign(s.uniforms, { tMossB: { value: mossTex }, tBakeB: G.tBake, uBakeB: G.uBake, uEyeB: G.uEye });
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vBN;')
       .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvBN = normalize(mat3(modelMatrix) * objectNormal);');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec3 vBN; uniform sampler2D tMossB, tBakeB; uniform vec4 uBakeB; float bMoss;`)
+        varying vec3 vBN; uniform sampler2D tMossB, tBakeB; uniform vec4 uBakeB; uniform vec3 uEyeB; float bMoss;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
+        ${fade ? `{
+          // fine wood dissolves with distance instead of blinking out
+          float fd = smoothstep(${fade[0].toFixed(1)}, ${fade[1].toFixed(1)}, distance(vUW, uEyeB));
+          if (fd > fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 0.98 + 0.01) discard;
+        }` : ''}
         {
           vec3 c = diffuseColor.rgb;
           float l = dot(c, vec3(0.3, 0.59, 0.11));
@@ -297,7 +344,7 @@ function barkMaterial(name, { tint = [1, 1, 1], desat = 0.3, moss = 1, lichen = 
           vec3 mt = texture2D(tMossB, vec2(ang * 0.7 + vUW.x * 0.3, vUW.y * 0.8)).rgb;
           vec3 mc = mt * vec3(0.34, 0.6, 0.17) * (0.75 + 0.5 * mn);
           c = mix(c, mc, bMoss);
-          c *= mix(0.55, 1.0, smoothstep(0.0, 0.3, hRel));         // dirt-dark where trunk meets soil
+          c *= mix(0.7, 1.0, smoothstep(0.0, 0.3, hRel));         // dirt-dark where trunk meets soil
           diffuseColor.rgb = c;
         }`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
@@ -310,7 +357,7 @@ function barkMaterial(name, { tint = [1, 1, 1], desat = 0.3, moss = 1, lichen = 
 
 function barkDepth() {
   const d = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  wind(d, { mode: 'attr' });
+  if (!TIER.staticShadows) wind(d, { mode: 'attr' });
   return d;
 }
 
@@ -334,7 +381,7 @@ function roots(x, z, y0, r, geos, { count = 6, len = 2.2, rad = 0.11, seed = 0, 
       px += Math.cos(a) * L / n; pz += Math.sin(a) * L / n;
       const g = heightAt(px, pz);
       const rr = rad * (1 - 0.8 * f);
-      pts.push(V(px, Math.max(g, -0.25) + rr * (0.85 - 2.0 * f * f) + (k === 1 ? 0.12 : 0), pz));
+      pts.push(V(px, Math.max(g, -0.25) + rr * (0.85 - 2.0 * f * f) + (k === 1 ? 0.12 : 0) - 0.14 * f * f * f, pz));   // the far end dives into the soil
     }
     const limb = new Limb(smoothPath(pts, 6), rad * (0.8 + r() * 0.5), 0.012, 0, 0, 1);
     geos.push(tube(limb, { radial: heading === null ? 9 : 8, lumps: 0.07, seed: seed + i * 3.1, collar: 0.5, barkTile: 0.7, tintV }));
@@ -342,6 +389,7 @@ function roots(x, z, y0, r, geos, { count = 6, len = 2.2, rad = 0.11, seed = 0, 
 }
 
 function growHero(mains, r, out, tint, { branchCount = 14, twigDensity = 1 } = {}) {
+  const cards = TIER.heroCards;      // phones: whole twig sprays on the branchlets instead of single leaves on twigs
   for (const main of mains) {
     const big = main.path.L > 4;
     const t0 = main.r0 > 0.15 ? 0.34 : 0.12;               // heavy leaders stay clean near the fork
@@ -351,21 +399,31 @@ function growHero(mains, r, out, tint, { branchCount = 14, twigDensity = 1 } = {
     l1.push(tail);
     if (!big) { main.tp = 0.7; l1.push(main); }
     for (const b1 of l1) {
-      if (b1 !== main && !b1.isTail) out.geos.push(tube(b1, { radial: 6, collar: 0.5, barkTile: 0.6 }));
+      if (b1 !== main && !b1.isTail) out.geos.push(tube(b1, { radial: 6, minRadial: 5, collar: 0.45, barkTile: 0.6 }));
       const outer1 = 0.72 + 0.3 * (b1.tp ?? 0.7);
-      const l2 = sprout(b1, { count: Math.max(2, b1.path.L * 5.6), t0: 0.18, t1: 0.96, angle: [38, 62], len: (t, p) => Math.min(1.0, 0.25 + p.path.L * 0.38) * (1 - 0.4 * t), rRatio: 0.5, rTip: 0.003, up: 0.05, droop: 0.22, planar: true, wiggle: 0.2, segs: 4, flex: 0.02 }, r);
+      const l2 = sprout(b1, { count: Math.max(2, b1.path.L * 5.6 * (cards ? 0.6 : 1)), t0: 0.18, t1: 0.96, angle: [38, 62], len: (t, p) => Math.min(1.0, 0.25 + p.path.L * 0.38) * (1 - 0.4 * t), rRatio: 0.5, rTip: 0.003, up: 0.05, droop: 0.22, planar: true, wiggle: 0.2, segs: 4, flex: 0.02 }, r);
       const t2 = new Limb(new Path(b1.path.p.slice(-2)), b1.radiusAt(0.85), 0.003, b1.swayAt(0.85), b1.s1, b1.level + 1);
       t2.tp = 1; l2.push(t2);
       for (const b2 of l2) {
         // leaves deep inside the crown sit in the shade of the shell
         const shade = outer1 * (0.48 + 0.58 * b2.tp);
-        if (TIER.twigs > 0 || (twigN % 3) === 0) out.twigs.push(tube(b2, { radial: 3, barkTile: 0.5 }));
+        out.twigs.push(tube(b2, { radial: 3, barkTile: 0.5, stride: TIER.fineStride }));
+        if (cards) { sprayBranch(b2, out.sprays, r, tint, { spacing: 0.22, size: 0.5, from: 0.08, sag: 0.3, shade }); continue; }
         const l3 = sprout(b2, { count: Math.max(1, b2.path.L * 8.5 * twigDensity), t0: 0.15, t1: 0.92, angle: [30, 62], len: (t, p) => Math.min(0.5, 0.16 + p.path.L * 0.45), rRatio: 0.6, rTip: 0.002, droop: 0.35, planar: true, wiggle: 0.18, segs: 3, flex: 0.03 }, r);
-        for (const tw of l3) { if ((twigN++ % 10) < TIER.twigs * 10) out.twigs.push(tube(tw, { radial: 3, barkTile: 0.5 })); leafTwig(tw, out.leaves, r, tint, { shade: shade * (0.85 + 0.2 * tw.tp) }); }
+        for (const tw of l3) { out.twigs.push(tube(tw, { radial: 3, barkTile: 0.5, stride: 2 })); leafTwig(tw, out.leaves, r, tint, { shade: shade * (0.85 + 0.2 * tw.tp) }); }
         leafTwig(b2, out.leaves, r, tint, { from: 0.45, shade });
       }
     }
   }
+}
+
+// A hand-placed limb: find where on the parent it starts, and take the parent's direction and girth there.
+function union(limb, parent) {
+  const p0 = limb.path.p[0], P = parent.path.p;
+  let best = 0, bd = 1e9;
+  for (let i = 0; i < P.length; i++) { const d = P[i].distanceToSquared(p0); if (d < bd) { bd = d; best = i; } }
+  limb.pT = parent.path.tan[best].clone();
+  limb.pR = Math.max(parent.radiusAt(parent.path.cum[best] / parent.path.L), limb.r0 * 1.1);
 }
 
 // Limbs are never smooth arcs: jog the control points so they kink where old side branches were shed.
@@ -382,11 +440,11 @@ function heroLeft(out, r) {
   const y0 = heightAt(x, z);
   const P = (dx, dy, dz) => V(x + dx, y0 + dy, z + dz);
   // The trunk sweeps straight into the leading limb; two more leaders split off at the fork.
-  const trunkPath = smoothPath([P(0, -0.7, 0), P(0.02, 0.5, -0.02), P(0.08, 1.5, -0.08), P(0.2, 2.5, -0.22), P(0.12, 3.7, -0.62), P(-0.25, 5.2, -1.2), P(-0.85, 7.2, -1.7), P(-1.15, 9.6, -2.3), P(-0.9, 12.4, -2.9), P(-1.4, 15.4, -3.3)], 7);
+  const trunkPath = smoothPath([P(0, -2.6, 0), P(0, -0.7, 0), P(0.02, 0.5, -0.02), P(0.08, 1.5, -0.08), P(0.2, 2.5, -0.22), P(0.12, 3.7, -0.62), P(-0.25, 5.2, -1.2), P(-0.85, 7.2, -1.7), P(-1.15, 9.6, -2.3), P(-0.9, 12.4, -2.9), P(-1.4, 15.4, -3.3)], TIER.name === 'mobile' ? 4.5 : 7);
   const trunk = new Limb(trunkPath, 0.37, 0.04, 0, 0.5, 0);
-  trunk.radiusAt = (t) => { const d = t * trunkPath.L; return d < 3.2 ? lerp(0.37, 0.3, d / 3.2) : lerp(0.25, 0.04, Math.pow((d - 3.2) / (trunkPath.L - 3.2), 0.8)) + 0.05 * Math.exp(-(d - 3.2) * 1.5); };
+  trunk.radiusAt = (t) => { const d = Math.max(0, t * trunkPath.L - 1.9); return d < 3.2 ? lerp(0.37, 0.3, d / 3.2) : lerp(0.25, 0.04, Math.pow((d - 3.2) / (trunkPath.L - 5.1), 0.8)) + 0.05 * Math.exp(-(d - 3.2) * 1.5); };
   trunk.swayAt = (t) => 0.5 * Math.pow(Math.max(0, t - 0.12), 2);
-  out.geos.push(tube(trunk, { radial: 30, flare: 1.15, flareLobes: 5, flareH: 0.42, seed: 1.3, lumps: 0.07, knots: addKnots(r, 6, 9, 0.36), barkTile: 1.5, ground: y0 }));
+  out.geos.push(tube(trunk, { radial: 30, flare: 1.15, flareLobes: 5, flareH: 0.42, seed: 1.3, lumps: 0.07, knots: addKnots(r, 6, 9, 0.36).map((k) => ({ ...k, d: k.d + 1.9 })), barkTile: 1.5, ground: y0 }));
   roots(x, z, y0, r, out.geos, { count: 7, len: 2.4, rad: 0.12, seed: 0.4 });
   roots(x, z, y0, r, out.geos, { count: 2, len: 5.6, rad: 0.085, seed: 7.7, heading: 0.31, spread: 0.3 });   // across the trail
   const leader = (pts, r0, r1, s1) => new Limb(smoothPath(kinked(pts, r, r0 > 0.15 ? 0.05 : 0.16), 6), r0, r1, 0.004, s1, 1);
@@ -403,8 +461,9 @@ function heroLeft(out, r) {
     leader([P(-1.05, 8.8, -2.1), P(-0.2, 9.9, -2.9), P(0.9, 10.8, -3.6), P(2.0, 12.1, -4.0)], 0.09, 0.02, 0.5),
     leader([P(-1.0, 11.0, -2.6), P(-2.0, 12.0, -3.2), P(-3.0, 13.4, -3.4)], 0.07, 0.015, 0.5),
   ];
-  mains.forEach((m, i) => out.geos.push(tube(m, { radial: i < 2 ? 18 : 10, collar: i < 2 ? 0.35 : 0.55, lumps: 0.05, seed: i * 2.1, knots: i < 2 ? addKnots(r, 4, 4, m.r0) : null, barkTile: i < 2 ? 1.5 : 0.75 })));
-  const top = new Limb(new Path(trunkPath.p.filter((_, i) => trunkPath.cum[i] > 5.5)), 0.17, 0.04, 0.03, 0.5, 1);
+  mains.forEach((m) => union(m, trunk));
+  mains.forEach((m, i) => out.geos.push(tube(m, { radial: i < 2 ? 18 : 10, minRadial: 6, collar: i < 2 ? 0.3 : 0.5, lumps: 0.05, seed: i * 2.1, knots: i < 2 ? addKnots(r, 4, 4, m.r0) : null, barkTile: i < 2 ? 1.5 : 0.75 })));
+  const top = new Limb(new Path(trunkPath.p.filter((_, i) => trunkPath.cum[i] > 7.4)), 0.17, 0.04, 0.03, 0.5, 1);
   growHero([...mains, top], r, out, [1.0, 1.0, 0.9], { twigDensity: out.twigDensity });
 }
 
@@ -412,10 +471,10 @@ function heroRight(out, r) {
   const { x, z } = HERO_TREES.right;
   const y0 = heightAt(x, z);
   const P = (dx, dy, dz) => V(x + dx, y0 + dy, z + dz);
-  const trunkPath = smoothPath([P(0.05, -0.8, 0.03), P(0, 0.6, 0), P(-0.06, 2.2, -0.05), P(-0.2, 4.5, -0.16), P(-0.42, 7.5, -0.3), P(-0.6, 11, -0.42), P(-0.66, 15, -0.5), P(-0.55, 19, -0.6), P(-0.7, 23, -0.7)], 6);
+  const trunkPath = smoothPath([P(0.05, -2.6, 0.03), P(0.05, -0.8, 0.03), P(0, 0.6, 0), P(-0.06, 2.2, -0.05), P(-0.2, 4.5, -0.16), P(-0.42, 7.5, -0.3), P(-0.6, 11, -0.42), P(-0.66, 15, -0.5), P(-0.55, 19, -0.6), P(-0.7, 23, -0.7)], TIER.name === 'mobile' ? 4 : 6);
   const trunk = new Limb(trunkPath, 0.31, 0.05, 0, 0.9, 0);
   trunk.swayAt = (t) => 0.9 * Math.pow(Math.max(0, t - 0.1), 2.2);
-  out.geos.push(tube(trunk, { radial: 26, flare: 1.5, flareLobes: 4, flareH: 0.55, seed: 4.1, lumps: 0.06, knots: addKnots(r, 9, 10, 0.3), barkTile: 1.5, ground: y0 }));
+  out.geos.push(tube(trunk, { radial: 26, flare: 1.5, flareLobes: 4, flareH: 0.55, seed: 4.1, lumps: 0.06, knots: addKnots(r, 9, 10, 0.3).map((k) => ({ ...k, d: k.d + 1.8 })), barkTile: 1.5, ground: y0 }));
   roots(x, z, y0, r, out.rootGeos, { count: 8, len: 2.9, rad: 0.13, seed: 2.2, tintV: [0.6, 0.57, 0.52] });
   roots(x, z, y0, r, out.geos, { count: 2, len: 5.8, rad: 0.08, seed: 5.1, heading: 2.48, spread: 0.3 });
   const leader = (pts, r0, r1, s1) => new Limb(smoothPath(kinked(pts, r, r0 > 0.15 ? 0.05 : 0.16), 6), r0, r1, 0.004, s1, 1);
@@ -431,13 +490,14 @@ function heroRight(out, r) {
   for (let h = 8.2; h < 22; h += 1.15 + r() * 0.5) {
     az += 2.4 + (r() - 0.5) * 0.5;
     const t = h / 24, len = lerp(6.2, 2.4, smoothstep(0.35, 0.95, t)) * (0.8 + r() * 0.4);
-    const base = trunkPath.at(h / trunkPath.L * 1.02 + 0.03);
+    const base = trunkPath.at((h + 1.8) / trunkPath.L * 1.02 + 0.03);
     const dir = V(Math.cos(az), 0.45 + t * 0.6, Math.sin(az)).normalize();
     const pts = [base.clone()], cur = base.clone();
     for (let i = 1; i <= 5; i++) { dir.y += 0.07 - 0.02 * i; dir.x += (r() - 0.5) * 0.3; dir.z += (r() - 0.5) * 0.3; dir.normalize(); cur.addScaledVector(dir, len / 5); pts.push(cur.clone()); }
     mains.push(leader(pts, lerp(0.12, 0.05, t), 0.012, 0.3 + t * 0.4));
   }
-  mains.forEach((m, i) => out.geos.push(tube(m, { radial: 10, collar: 0.6, lumps: 0.04, seed: i, barkTile: 0.75 })));
+  mains.forEach((m) => union(m, trunk));
+  mains.forEach((m, i) => out.geos.push(tube(m, { radial: 10, minRadial: 6, collar: 0.5, lumps: 0.04, seed: i, barkTile: 0.75 })));
   growHero(mains, r, out, [0.8, 0.9, 0.85], { branchCount: 12, twigDensity: out.twigDensity });
 }
 
@@ -456,12 +516,13 @@ function crown(axis, r, out, { t0, nL, lenBase, far, mid, tint, tintV, H }) {
     for (let i = 1; i <= segs; i++) { dir.y += 0.09 - 0.03 * i * (5 / segs); dir.x += (r() - 0.5) * 0.3; dir.z += (r() - 0.5) * 0.3; dir.normalize(); cur.addScaledVector(dir, len / segs); pts.push(cur.clone()); }
     const s0 = axis.swayAt(t);
     const limb = new Limb(new Path(pts), Math.min(axis.radiusAt(t) * 0.55, 0.014 + len * 0.016), 0.012, s0, s0 + 0.35, 1);
-    out.geos.push(tube(limb, { radial: far ? 3 : 6, collar: far ? 0 : 0.5, barkTile: 0.8, tintV }));
+    limb.pT = axis.path.tangent(t); limb.pR = axis.radiusAt(t);
+    out.geos.push(tube(limb, { radial: far ? 3 : 6, minRadial: far ? 3 : mid ? 4 : 5, collar: far || mid ? 0 : 0.5, barkTile: 0.8, tintV }));
     const shade = lerp(0.66, 1.05, f);                      // lower crown sits in the shade of the upper
     if (far) { sprayBranch(limb, out.boughs, r, tint, { spacing: 0.8, size: 2.7, from: 0.2, variants: 2, sag: 0.2, shade }); continue; }
     const branches = sprout(limb, { count: (mid ? 5 : 8.5) * len / 5.5, t0: 0.2, t1: 0.95, angle: [40, 65], len: (tt) => (0.9 + len * 0.26) * (1 - 0.4 * tt), rRatio: 0.45, rTip: 0.006, up: 0.04, droop: 0.12, planar: true, wiggle: 0.2, segs: 3, flex: 0.02, twist: 0.4 }, r);
     for (const b of branches) {
-      if ((twigN++ % 20) < TIER.branches * 20) out.small.push(tube(b, { radial: 4, barkTile: 0.6, tintV }));
+      out.small.push(tube(b, { radial: 3, barkTile: 0.6, tintV, stride: TIER.fineStride }));
       if (mid) sprayBranch(b, out.boughs, r, tint, { spacing: 0.9, size: 1.9, from: 0.2, variants: 2, shade });
       else sprayBranch(b, out.sprays, r, tint, { spacing: 0.3, size: 0.85, from: 0.12, shade });
     }
@@ -494,9 +555,9 @@ function forestTree(x, z, r, out, kind, force = null, special = false) {
     const f = i / 6, h = f * H;
     const sb = Math.sin(f * Math.PI) * bend * (type === 'snag' ? 0.3 : 1), sc2 = Math.sin(f * Math.PI * 2.3) * bend2 * f;
     const j = i > 0 ? 0.36 : 0;
-    ctrl.push(V(x + lx * h * (0.6 + f) + Math.cos(ba) * sb + Math.cos(bb) * sc2 + (r() - 0.5) * j, y0 - 0.6 + h, z + lz * h * (0.6 + f) + Math.sin(ba) * sb + Math.sin(bb) * sc2 + (r() - 0.5) * j));
+    ctrl.push(V(x + lx * h * (0.6 + f) + Math.cos(ba) * sb + Math.cos(bb) * sc2 + (r() - 0.5) * j, y0 + (i ? h - 0.6 : -2.2), z + lz * h * (0.6 + f) + Math.sin(ba) * sb + Math.sin(bb) * sc2 + (r() - 0.5) * j));
   }
-  const path = smoothPath(ctrl, far ? 0.4 : 1.3 * (0.4 + 0.6 * TIER.woodDetail) * 0.8);
+  const path = smoothTrunk(ctrl, far ? 0.4 : 1.3 * (0.4 + 0.6 * TIER.woodDetail) * 0.8, 2.2);
   const trunk = new Limb(path, R, R * 0.16, 0, 1.0, 0);
   const snag = type === 'snag';
   // a snag keeps its girth and ends in a splintered break
@@ -505,7 +566,7 @@ function forestTree(x, z, r, out, kind, force = null, special = false) {
   // every trunk its own shade of grey: some weathered pale, some dark and wet-looking, a few green with algae
   const bv = snag ? (special ? 1.12 : 0.9) : 0.72 + r() * 0.4, bh = r();
   const tintV = [bv * (0.96 + bh * 0.08), bv * (0.98 + (1 - bh) * 0.06), bv * (0.9 + bh * 0.1)];
-  (snag ? out.snags : out.geos).push(tube(trunk, { radial: far ? 7 : type === 'young' ? 9 : 14, flare: far ? 0 : type === 'old' ? 1.6 : 1.15, flareLobes: 4 + Math.floor(r() * 3), flareH: 0.45 + R * 0.9, seed: r() * 10, lumps: far ? 0 : snag ? 0.2 : 0.06, knots: far || type === 'young' ? null : addKnots(r, Math.min(8, H * 0.4), 5, R), barkTile: 1.3, ground: y0, tintV }));
+  (snag ? out.snags : out.geos).push(tube(trunk, { radial: far ? 7 : type === 'young' ? 9 : 14, flare: far ? 0.8 : type === 'old' ? 1.6 : 1.15, flareLobes: 4 + Math.floor(r() * 3), flareH: 0.45 + R * 0.9, seed: r() * 10, lumps: far ? 0 : snag ? 0.2 : 0.06, knots: far || type === 'young' ? null : addKnots(r, Math.min(8, H * 0.4), 5, R), barkTile: 1.3, ground: y0, tintV }));
   out.contacts.push({ x, z, r: R * 2.6, dark: 0.5, moss: 0.6 });
   // roots exposed where the bank has been washed out from under the tree
   if (!far && e < 3.4 && type !== 'young') {
@@ -538,7 +599,7 @@ function forestTree(x, z, r, out, kind, force = null, special = false) {
     const leaders = sprout(trunk, { count: nLead, t0: crown0 - 0.02, t1: crown0 + 0.12, angle: [18, 32], len: () => H * (0.42 + r() * 0.12), rRatio: 0.8, rTip: 0.03, up: 0.1, planar: false, wiggle: 0.12, segs: 6, flex: 0.004 }, r);
     for (const l of leaders) {
       l.r0 = trunk.radiusAt(l.tp) * 0.72;
-      out.geos.push(tube(l, { radial: 10, collar: 0.3, lumps: 0.05, barkTile: 1.3, tintV }));
+      out.geos.push(tube(l, { radial: 10, minRadial: 6, collar: 0.3, lumps: 0.05, barkTile: 1.3, tintV }));
       crown(l, r, out, { ...o, t0: 0.3, nL: 8, lenBase: lenBase * 0.75 });
     }
     crown(trunk, r, out, { ...o, t0: crown0 + 0.12, nL: nL - 3, lenBase });
@@ -562,13 +623,13 @@ function sapling(x, z, r, out) {
   const ctrl = [];
   for (let i = 0; i <= 4; i++) { const f = i / 4; ctrl.push(V(x + Math.cos(lean) * la * H * f * f + (i ? (r() - 0.5) * 0.12 : 0), y0 - 0.1 + H * f, z + Math.sin(lean) * la * H * f * f + (i ? (r() - 0.5) * 0.12 : 0))); }
   const stem = new Limb(smoothPath(ctrl, 3), R, 0.004, 0, 0.12 * H * 0.4, 0);
-  out.small.push(tube(stem, { radial: 5, barkTile: 0.4 }));
+  out.stems.push(tube(stem, { radial: 5, minRadial: 4, barkTile: 0.4 }));
   const dk = 0.6 + r() * 0.3;
   const tint = [(0.9 + r() * 0.2) * dk, (0.98 + r() * 0.1) * dk, (0.72 + r() * 0.25) * dk];
   const real = out.realNear && nearViewer(x, z);
   const br = sprout(stem, { count: 5 + H * 3.4, t0: 0.2, t1: 0.97, angle: [50, 80], len: (t) => (0.4 + H * 0.2) * (1 - 0.55 * t), rRatio: 0.5, rTip: 0.003, up: 0.02, droop: 0.1, planar: false, wiggle: 0.16, segs: 3, flex: 0.05 }, r);
   for (const b of br) {
-    out.small.push(tube(b, { radial: 3, barkTile: 0.4 }));
+    out.small.push(tube(b, { radial: 3, barkTile: 0.4, stride: TIER.fineStride }));
     if (real) leafyBranch(b, r, out, tint, 0.8 + 0.25 * b.tp);
     else sprayBranch(b, out.sprays, r, tint, { spacing: 0.17, size: 0.5, from: 0.1, sag: 0.15, shade: 0.9 });
   }
@@ -589,10 +650,10 @@ function shrub(x, z, r, out) {
     const ctrl = [];
     for (let q = 0; q <= 4; q++) { const f = q / 4; ctrl.push(V(x + Math.cos(a) * (0.08 + out0 * f * f * 1.4) + (q ? (r() - 0.5) * 0.15 : 0), y0 - 0.08 + H * (f - 0.22 * f * f), z + Math.sin(a) * (0.08 + out0 * f * f * 1.4) + (q ? (r() - 0.5) * 0.15 : 0))); }
     const stem = new Limb(smoothPath(ctrl, 3), 0.014 + H * 0.005, 0.004, 0, 0.1 * H, 0);
-    out.small.push(tube(stem, { radial: 4, barkTile: 0.4 }));
+    out.stems.push(tube(stem, { radial: 4, minRadial: 4, barkTile: 0.4 }));
     const br = sprout(stem, { count: 5 + H * 3, t0: 0.22, t1: 0.97, angle: [45, 75], len: (t) => (0.35 + H * 0.16) * (1 - 0.5 * t), rRatio: 0.5, rTip: 0.003, droop: 0.12, planar: false, wiggle: 0.18, segs: 3, flex: 0.05 }, r);
     for (const b of br) {
-      out.small.push(tube(b, { radial: 3, barkTile: 0.4 }));
+      out.small.push(tube(b, { radial: 3, barkTile: 0.4, stride: TIER.fineStride }));
       if (real) leafyBranch(b, r, out, tint, 0.7 + 0.3 * b.tp);
       else sprayBranch(b, out.sprays, r, tint, { spacing: 0.15, size: 0.44, from: 0.1, sag: 0.2, shade: 0.72 + 0.3 * b.tp });
     }
@@ -604,18 +665,19 @@ function shrub(x, z, r, out) {
 export function createTrees() {
   const hi = TIER.name === 'high';
   const r = rng(1234);
-  const twigDensity = hi ? 1 : TIER.name === 'low' ? 0.45 : 0.3;
-  const mkHero = () => { const raw = new Instances(); return { geos: [], twigs: [], raw, leaves: thinned(raw, TIER.heroLeaves), twigDensity, rootGeos: [] }; };
+  // Weaker tiers lose whole twigs (with their leaves) rather than random leaves, so no leaf ever hangs in the air.
+  const twigDensity = TIER.twigDensity;
+  // Both species share one spray atlas and one bough atlas (species 2 in the right half), so a chunk is one batch.
+  const spraysI = new Instances(), boughsI = new Instances(), leavesI = new Instances(), heroSpraysI = new Instances();
+  const remap = (inst, f) => ({ add: (m, cr, cg, cb, sw, ph, v) => inst.add(m, cr, cg, cb, sw, ph, f(v)), get count() { return inst.count; } });
+  const mkHero = () => { const raw = new Instances(); return { geos: [], twigs: [], raw, leaves: thinned(raw, TIER.heroLeaves), twigDensity, rootGeos: [], sprays: remap(heroSpraysI, (v) => (v >> 1) * 4 + (v & 1)) }; };
   const heroL = mkHero(), heroR = mkHero();
   CUR = null;
   heroLeft(heroL, r);
   heroRight(heroR, r);
 
-  // Both species share one spray atlas and one bough atlas (species 2 in the right half), so a chunk is one batch.
-  const spraysI = new Instances(), boughsI = new Instances(), leavesI = new Instances();
-  const remap = (inst, f) => ({ add: (m, cr, cg, cb, sw, ph, v) => inst.add(m, cr, cg, cb, sw, ph, f(v)), get count() { return inst.count; } });
   const mkForest = (sprays, boughs, leaves) => ({
-    geos: [], small: [], snags: [], roots: [], contacts: [], crowns: [], realNear: TIER.realUnderstory,
+    geos: [], small: [], stems: [], snags: [], roots: [], contacts: [], crowns: [], realNear: TIER.realUnderstory,
     sprays: remap(sprays, (v) => (v >> 1) * 4 + (v & 1)), sprays2: remap(sprays, (v) => (v >> 1) * 4 + (v & 1) + 2),
     boughs: remap(boughs, (v) => v), boughs2: remap(boughs, (v) => v + 2), leaves: thinned(leaves, Math.min(1, TIER.heroLeaves * 1.3)),
   });
@@ -666,12 +728,12 @@ export function createTrees() {
 
   const group = new THREE.Group();
   // Wood is merged per forest cell (or into one mesh for the hero trees) and each cell is culled and LOD-managed on its own.
-  const addWood = (target, geos, mat, lod, cell = 0) => {
+  const addWood = (target, geos, mat, lod, cell = 0, scaleCell = true) => {
     if (!geos.length) return;
     const cells = new Map();
     for (const g of geos) {
       const at = g.userData.at;
-      const cs = cell * TIER.cellScale;
+      const cs = cell * (scaleCell ? TIER.cellScale : 1);
       const k = cell && at ? Math.floor(at.x / cs) + ',' + Math.floor(at.z / cs) : 'all';
       let a = cells.get(k); if (!a) cells.set(k, (a = []));
       a.push(g);
@@ -687,29 +749,38 @@ export function createTrees() {
       target.add(m);
     }
   };
-  const TRUNKS = { tag: 'wood', shadow: 1, mirror: 1, mirrorDist: 70, zero: 190, full: 190 };
-  const FINE = { tag: 'twigs', shadow: 0, mirror: 0, full: 36, zero: 36 };       // twigs and branchlets: nothing to see beyond ~45 m
+  const TRUNKS = { tag: 'wood', shadow: 1, mirror: 1, mirrorDist: TIER.name === 'mobile' ? 36 : 70, zero: 190, full: 190 };
+  // Twigs and branchlets are thinner than a pixel beyond a few tens of metres: they dissolve (dithered, per pixel,
+  // in the bark shader) toward TIER.fineDist and the mesh is dropped past it.
+  const FD = TIER.fineDist;
+  const FINE = { tag: 'twigs', shadow: 0, mirror: 0, full: FD, zero: FD, abs: true };
+  const fade = [FD * 0.7, FD];
+  const barkHeroFine = barkMaterial('japanese_hackberry_bark', { tint: [1.5, 1.5, 1.38], desat: 0.5, moss: 0.85, lichen: 0.6, normal: 1.7, mossHeight: 1.3, fade });
+  const barkForestFine = barkMaterial('japanese_hackberry_bark', { tint: [1.12, 1.12, 1.04], desat: 0.5, moss: 0.9, lichen: 0.4, normal: 1.4, mossHeight: 1.4, fade });
   addWood(group, [...heroL.geos, ...heroR.geos], barkHero, TRUNKS);
-  addWood(group, heroL.twigs, barkHero, FINE);
-  addWood(group, heroR.twigs, barkHero, FINE);
+  addWood(group, heroL.twigs, barkHeroFine, FINE);
+  addWood(group, heroR.twigs, barkHeroFine, FINE);
+  addWood(group, forest.stems, barkForest, { tag: 'stems', shadow: 0, mirror: 0, full: 70, zero: 70 }, 48);
   addWood(group, forest.geos, barkForest, TRUNKS, 48);
   // dead standing trunks: bark gone, wood bleached silver-grey
   addWood(group, forest.snags, TIER.halfTextures ? barkForest : barkMaterial('tree_bark_03', { tint: [1.25, 1.2, 1.1], desat: 0.85, moss: 0.55, lichen: 0, normal: 2.2, mossHeight: 1.6 }), TRUNKS);
   // washed-out bank roots: bare, dark, wet wood rather than mossy
   addWood(group, [...forest.roots, ...heroR.rootGeos], barkMaterial('japanese_hackberry_bark', { tint: [0.9, 0.85, 0.78], desat: 0.3, moss: 0.12, lichen: 0, normal: 1.6, mossHeight: 0.5 }), { tag: 'roots', shadow: 1, mirror: 0, full: 60, zero: 60 });
-  addWood(group, forest.small, barkForest, FINE, 48);
+  addWood(group, forest.small, barkForestFine, FINE, TIER.name === 'mobile' ? 28 : 20, false);
 
   const leafGeo = leafGeometry({ petiole: false });
   const lm = leafMaterials();
-  const LEAVES = { tag: 'leaves', full: 13, zero: 42, min: 0.35, shadow: 0.34, mirror: 0, adaptive: true, keepFar: true };
+  const LEAVES = { tag: 'leaves', full: 13, zero: 42, min: 0.35, shadow: 0.3, mirror: 0, adaptive: true, keepFar: true };
   group.add(heroL.raw.build(leafGeo, lm, { cell: 11, lod: LEAVES }), heroR.raw.build(leafGeo, lm, { cell: 11, lod: LEAVES }));
   const underLeaves = leavesI.count;
   if (leavesI.count) group.add(leavesI.build(leafGeo, lm, { cell: 16, lod: { ...LEAVES, zero: 40, min: 0.25, shadow: 0.25 } }));
   const sprayM = cardMaterials('sprays_all', 4, 2);
   const boughM = cardMaterials('boughs_all', 4, 1);
-  const sprayGeo = cardGeometry(2, 0.16, 0.1, 1), boughGeo = cardGeometry(2, 0.12, 0.08, 1);
+  const cs = TIER.name === 'mobile' ? 1 : 2;     // phones: flat two-triangle cards
+  const sprayGeo = cardGeometry(cs, 0.16, 0.1, 1), boughGeo = cardGeometry(cs, 0.12, 0.08, 1);
   const SPRAYS = { tag: 'sprays', full: 24, zero: 65, min: 0.3, shadow: 0.45, mirror: 0.25, mirrorDist: 40, adaptive: true, keepFar: true };
   const BOUGHS = { tag: 'boughs', full: 80, zero: 150, min: 0.45, shadow: 0.25, mirror: 0.5, mirrorDist: 90, adaptive: true, keepFar: true };
+  if (heroSpraysI.count) group.add(heroSpraysI.build(sprayGeo, sprayM, { cell: 14, lod: { tag: 'herosprays', full: 60, zero: 150, min: 0.5, shadow: 0.45, mirror: 0.3, mirrorDist: 60, adaptive: true, keepFar: true } }));
   const counts = { near: nNear, far: nFar, saplings: nSap, heroLeaves: heroL.raw.count + heroR.raw.count, underLeaves, sprays: spraysI.count, boughs: boughsI.count };
   group.add(spraysI.build(sprayGeo, sprayM, { cell: 26, lod: SPRAYS }), boughsI.build(boughGeo, boughM, { cell: 40, lod: BOUGHS }));
 

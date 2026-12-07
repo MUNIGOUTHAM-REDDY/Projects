@@ -5,6 +5,8 @@ import * as THREE from 'three';
 export const G = {
   uTime: { value: 0 },
   uWind: { value: 1 },
+  uEye: { value: new THREE.Vector3() },   // the viewer's position (the main camera's, in every pass)
+  shadowDirty: true,                      // set when what casts shadows has changed (phones redraw the shadow map only then)
   uSunDir: { value: new THREE.Vector3(-0.42, 0.74, -0.52).normalize() },
   uWaterY: { value: 0 },
   uWaterScatter: { value: new THREE.Color(0.006, 0.105, 0.12) },

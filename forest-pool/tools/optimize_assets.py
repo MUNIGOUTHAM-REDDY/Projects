@@ -12,7 +12,7 @@ SRC, OUT = sys.argv[1], sys.argv[2]
 
 # texture -> (max edge on desktop, webp quality). First match wins.
 RULES = [
-    ('forrest_ground_01_diff', 2048, 78), ('ganges_river_pebbles_diff', 2048, 78), ('japanese_hackberry_bark_diff', 2048, 78),
+    ('forrest_ground_01_diff', 2048, 78), ('ganges_river_pebbles_diff', 2048, 78), ('japanese_hackberry_bark_diff', 2048, 80),
     ('japanese_hackberry_bark_nor', 1024, 82), ('forrest_ground_01_nor', 1024, 82), ('ganges_river_pebbles_nor', 1024, 82),
     ('rock_moss_set_01/diff', 2048, 78), ('rock_moss_set_02/diff', 2048, 78), ('rock_moss_set_01/nor', 1024, 82), ('rock_moss_set_02/nor', 1024, 82),
     ('rough', 512, 75), ('fern_02/diff', 1024, 82), ('dry_branches_medium_01/diff', 512, 78), ('grass_medium_01/diff', 512, 85), ('celandine_01/diff', 512, 85),
@@ -34,7 +34,8 @@ def save(im, rel, size, q):
         s = size
         if sub:      # phones: half size, diffuse maps at most 512, normal/roughness maps and small props at most 256
             s = max(256, int(size * scale))
-            if 'atlas' not in rel and '_all' not in rel: s = min(s, 256 if any(k in rel for k in ('nor', 'rough', 'water_n', 'foam', 'dead_tree', 'tree_stump', 'mossy_rock', 'dry_branches', 'grass_', 'celandine', 'sand', 'mud')) else 512)
+            if 'sprays_all.' in rel or 'japanese_hackberry_bark_diff' in rel or 'forrest_ground_01_diff' in rel: s = size if 'sprays' in rel else 1024   # the phone's hero foliage and the bark of near trunks stay sharp
+            elif 'atlas' not in rel and '_all' not in rel: s = min(s, 256 if any(k in rel for k in ('nor', 'rough', 'water_n', 'foam', 'dead_tree', 'tree_stump', 'mossy_rock', 'dry_branches', 'grass_', 'celandine', 'sand', 'mud')) else 512)
         w, h = im.size
         k = min(1.0, s / max(w, h))
         o = im if k >= 1 else im.resize((max(1, round(w * k)), max(1, round(h * k))), Image.LANCZOS)
