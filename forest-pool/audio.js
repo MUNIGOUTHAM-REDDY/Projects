@@ -74,7 +74,7 @@
     // soft hand strike
     const hit = ctx.createBufferSource(); hit.buffer = strikeBuf;
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = freq * 2; bp.Q.value = 2;
-    const hg = ctx.createGain(); hg.gain.value = 0.08 * vel;
+    const hg = ctx.createGain(); hg.gain.value = 0.025 * vel;
     hit.connect(bp); bp.connect(hg); hg.connect(out); hit.start(when);
     out.gain.setValueAtTime(0.32, when);
   }
@@ -117,24 +117,21 @@
   // ---------- forest ambience ----------
   function startAmbience() {
     if (ambienceOn) return; ambienceOn = true;
-    const brown = noiseBuffer(6, 'brown'), pink = noiseBuffer(6, 'pink'), white = noiseBuffer(4, 'white');
-    // river body: low rushing water
-    const r1 = loopNoise(brown), rf = ctx.createBiquadFilter(); rf.type = 'lowpass'; rf.frequency.value = 700;
-    const rg = ctx.createGain(); rg.gain.value = 0.55; r1.connect(rf); rf.connect(rg); rg.connect(ambienceBus);
-    lfo(0.07, 120, rf.frequency, 700);
-    // babble: bright water over stones, flickering quickly
-    const r2 = loopNoise(white), bf = ctx.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 1800; bf.Q.value = 0.9;
+    const brown = noiseBuffer(6, 'brown'), pink = noiseBuffer(6, 'pink');
+    // river body: a soft, low rush (brown noise, heavily low-passed so it never hisses)
+    const r1 = loopNoise(brown), rf = ctx.createBiquadFilter(); rf.type = 'lowpass'; rf.frequency.value = 420; rf.Q.value = 0.3;
+    const rf2 = ctx.createBiquadFilter(); rf2.type = 'lowpass'; rf2.frequency.value = 900;
+    const rg = ctx.createGain(); rg.gain.value = 0.32; r1.connect(rf); rf.connect(rf2); rf2.connect(rg); rg.connect(ambienceBus);
+    lfo(0.06, 60, rf.frequency, 420);
+    // gentle trickle over stones: a narrow, slowly breathing band instead of broadband hiss
+    const r2 = loopNoise(brown), bf = ctx.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 650; bf.Q.value = 1.6;
     const bg = ctx.createGain(); bg.gain.value = 0.05; r2.connect(bf); bf.connect(bg); bg.connect(ambienceBus);
-    lfo(5.3, 0.025, bg.gain, 0.05); lfo(0.31, 500, bf.frequency, 1800);
-    // wind through leaves: slow gusts
-    const w = loopNoise(pink), wf = ctx.createBiquadFilter(); wf.type = 'bandpass'; wf.frequency.value = 900; wf.Q.value = 0.5;
-    const wg = ctx.createGain(); wg.gain.value = 0.12; w.connect(wf); wf.connect(wg); wg.connect(ambienceBus);
-    lfo(0.05, 0.09, wg.gain, 0.12); lfo(0.037, 350, wf.frequency, 900);
-    // leaf rustle on top of the gusts
-    const l = loopNoise(white), lf = ctx.createBiquadFilter(); lf.type = 'highpass'; lf.frequency.value = 4200;
-    const lg = ctx.createGain(); lg.gain.value = 0.012; l.connect(lf); lf.connect(lg); lg.connect(ambienceBus);
-    lfo(0.05, 0.01, lg.gain, 0.012);
-    ambienceBus.gain.setTargetAtTime(1, ctx.currentTime, 1.5);
+    lfo(0.7, 0.02, bg.gain, 0.05); lfo(0.23, 120, bf.frequency, 650);
+    // distant wind: very low and slow, felt more than heard
+    const w = loopNoise(pink), wf = ctx.createBiquadFilter(); wf.type = 'lowpass'; wf.frequency.value = 380;
+    const wg = ctx.createGain(); wg.gain.value = 0.05; w.connect(wf); wf.connect(wg); wg.connect(ambienceBus);
+    lfo(0.04, 0.035, wg.gain, 0.05);
+    ambienceBus.gain.setTargetAtTime(0.75, ctx.currentTime, 1.5);
     const birds = () => { bird(); birdTimer = setTimeout(birds, 2500 + Math.random() * 7000); };
     birdTimer = setTimeout(birds, 1500);
   }
