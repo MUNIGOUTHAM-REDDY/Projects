@@ -69,7 +69,7 @@ export async function buildObject(id) {
     case 'beech-leaf': {
       const lm = leafMaterials();
       const m = new THREE.Matrix4().makeRotationX(-0.5).premultiply(new THREE.Matrix4().makeTranslation(0, 0.004, 0)).multiply(S(0.1));
-      return { object: single(leafGeometry({ petiole: false }), lm.mat, { matrix: m, color: [0.76, 0.75, 0.64], attrs: { aSway: [0, 0], aVar: [0] }, depth: lm.depth }), elev: 32 };
+      return { object: single(leafGeometry({ petiole: false }), lm.mat, { matrix: m, color: [0.76, 0.75, 0.64], attrs: { aSway: [0, 0], aVar: [0] } }), elev: 32, shadow: false };
     }
     case 'spray': case 'spray2': case 'bough': case 'bough2': {
       const bough = id.startsWith('bough');

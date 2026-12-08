@@ -166,7 +166,7 @@ export function createViewer(canvas, { thumbs = false } = {}) {
       if (!o.isMesh && !o.isPoints) return;
       for (const m of [].concat(o.material)) studio(m);
       studio(o.customDepthMaterial);
-      if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false; }
+      if (o.isMesh) { o.castShadow = spec.shadow !== false; o.receiveShadow = true; o.frustumCulled = false; }
       if (o.isPoints && o.material.uniforms?.uScale) o.material.uniforms.uScale.value *= renderer.getPixelRatio();   // point sizes are in pixels
     });
     current = spec;
@@ -201,8 +201,7 @@ export function createViewer(canvas, { thumbs = false } = {}) {
     async thumb(id, px) {
       size(px, px);
       G.uWind.value = 0; G.uTime.value = 10;
-      const spec = await load(id);
-      window.__spec = spec; window.__renderer = renderer; window.__sc = scene; window.__cam = camera;
+      await load(id);
       renderer.compile(scene, camera);
       for (let i = 0; i < 3; i++) renderer.render(scene, camera);
       await idle();
