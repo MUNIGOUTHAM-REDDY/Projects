@@ -138,7 +138,7 @@ export function createViewer(canvas, { thumbs = false } = {}) {
   function fitDistance() {
     const v = THREE.MathUtils.degToRad(camera.fov);
     const h = 2 * Math.atan(Math.tan(v / 2) * camera.aspect);
-    return fit.r / Math.sin(Math.min(v, h) / 2) * 1.0;
+    return fit.r / Math.sin(Math.min(v, h) / 2) * 0.9;
   }
 
   function reset(az = 0.55) {
