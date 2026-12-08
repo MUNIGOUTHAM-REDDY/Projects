@@ -104,17 +104,18 @@ const WaterShader = {
       vec3 n4 = flowNormal(q, fl, vec2(3.4, 3.4), 0.8, 0.6);
       vec3 n3 = texture2D(tWaterN, p * 0.19 + uTime * vec2(0.013, 0.009)).xyz * 2.0 - 1.0;
       float fast = smoothstep(0.15, 1.15, speed);
-      float chop = 0.17 + 0.6 * fast + 0.6 * clamp(foamK, 0.0, 1.0);
+      float chop = 0.08 + 0.5 * fast + 0.6 * clamp(foamK, 0.0, 1.0);
       chop *= smoothstep(0.0, 0.08, depth) * 0.75 + 0.25;
       // pools carry only a slow swell; chop belongs to the riffles
-      vec2 nq = (n1.xy * 1.0 + n2.xy * (0.12 + 0.5 * fast) + n4.xy * (0.3 * fast * fast)) * chop;
+      vec2 nq = (n1.xy * 1.0 + n2.xy * (0.06 + 0.4 * fast) + n4.xy * (0.15 * fast * fast)) * chop;
       // crests run with the flow, but never more than 2:1
       // standing waves: stationary crests across the current below rocks and ledges
       nq.y += cos(q.y * 3.6 + sin(q.x * 2.3) * 1.5) * clamp(foamK, 0.0, 1.0) * 0.3 * smoothstep(0.3, 1.0, speed);
       vec3 n5 = texture2D(tWaterN, p * 0.83 + uTime * vec2(-0.021, 0.034)).xyz * 2.0 - 1.0;   // round wind ripple
       // equal slope across and along the current, so sun glitter breaks into short flecks instead of long streaks
-      vec2 nxy = Nl * nq.x * 0.5 + T * nq.y * 0.9 + n3.xy * 0.03 + n5.xy * (0.1 + 0.42 * chop);
-      nxy *= 1.0 / (1.0 + dist * 0.045);                    // tame sparkle aliasing far away
+      vec2 nxy = Nl * nq.x * 0.5 + T * nq.y * 0.9 + n3.xy * 0.03 + n5.xy * (0.02 + 0.12 * chop);
+      nxy *= 1.0 / (1.0 + dist * 0.07);                     // tame sparkle aliasing far away
+      nxy *= 1.0 / (1.0 + length(fwidth(p)) * 9.0);        // and wherever a pixel covers many ripples
       vec3 n = normalize(vec3(nxy.x, 1.0, nxy.y));
 
       float cosT = clamp(dot(V, n), 0.0, 1.0);
@@ -124,9 +125,12 @@ const WaterShader = {
       // refraction of the bed, bent more where the water is deeper
       vec2 suv = gl_FragCoord.xy / uRes;
       float bend = clamp(depth * 1.6, 0.0, 1.0) / (1.0 + dist * 0.12);
-      vec3 refr = texture2D(tRefr, suv + n.xz * 0.05 * bend).rgb;
+      vec3 refr = texture2D(tRefr, suv + n.xz * 0.022 * bend).rgb;
 
-      vec3 refl = texture2D(tDiffuse, vUv.xy / vUv.w + n.xz * 0.075).rgb;
+      vec2 ruv = vUv.xy / vUv.w + n.xz * 0.04;
+      vec2 ro = vec2(0.0011, 0.0009);                       // four soft taps: the small mirror reads as glass, not stair-steps
+      vec3 refl = 0.25 * (texture2D(tDiffuse, ruv + ro).rgb + texture2D(tDiffuse, ruv - ro).rgb
+                        + texture2D(tDiffuse, ruv + vec2(ro.x, -ro.y)).rgb + texture2D(tDiffuse, ruv + vec2(-ro.x, ro.y)).rgb);
       refl = min(refl, vec3(6.0));
 
       float vis = sunVis(vW);
@@ -137,7 +141,7 @@ const WaterShader = {
       float nh = max(dot(n, H), 0.0);
       float spec = pow(nh, 900.0) * 14.0 + pow(nh, 120.0) * 0.35;
       // at a grazing view glints stretch toward the viewer; a fine round mask breaks them into flecks
-      spec *= smoothstep(0.38, 0.62, vnoise(p * 17.0 + uTime * vec2(0.9, -0.6))) * 1.5;
+      spec *= smoothstep(0.3, 0.7, vnoise(p * 6.0 + uTime * vec2(0.9, -0.6))) * 1.2;
       col += uSunColor * spec * vis * (0.04 + 0.96 * F) * 2.5;
 
       // foam: lacy cells that drift with the flow, densest right against the rocks

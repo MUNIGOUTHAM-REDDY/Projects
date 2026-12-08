@@ -34,7 +34,8 @@ def save(im, rel, size, q):
         s = size
         if sub:      # phones: half size, diffuse maps at most 512, normal/roughness maps and small props at most 256
             s = max(256, int(size * scale))
-            if 'sprays_all.' in rel or 'japanese_hackberry_bark_diff' in rel or 'forrest_ground_01_diff' in rel: s = size if 'sprays' in rel else 1024   # the phone's hero foliage and the bark of near trunks stay sharp
+            if 'water_n' in rel: s = size   # the water's ripples are seen up close; a half-size map reads as pebbles
+            elif 'sprays_all.' in rel or 'japanese_hackberry_bark_diff' in rel or 'forrest_ground_01_diff' in rel: s = size if 'sprays' in rel else 1024   # the phone's hero foliage and the bark of near trunks stay sharp
             elif 'atlas' not in rel and '_all' not in rel: s = min(s, 256 if any(k in rel for k in ('nor', 'rough', 'water_n', 'foam', 'dead_tree', 'tree_stump', 'mossy_rock', 'dry_branches', 'grass_', 'celandine', 'sand', 'mud')) else 512)
         w, h = im.size
         k = min(1.0, s / max(w, h))
