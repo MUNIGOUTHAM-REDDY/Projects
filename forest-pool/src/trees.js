@@ -662,6 +662,8 @@ function shrub(x, z, r, out) {
   }
 }
 
+const seedOf = (x, z) => (Math.floor((x * 73.13 + z * 191.7 + 1000) * 1000) >>> 0) || 1;
+
 export function createTrees() {
   const hi = TIER.name === 'high';
   const r = rng(1234);
@@ -684,7 +686,6 @@ export function createTrees() {
   const forest = mkForest(spraysI, boughsI, leavesI);
   // The forest is planted from a locked list (src/layout.js) and every plant grows from its own seed, so moving,
   // removing or adding one tree changes nothing else.
-  const seedOf = (x, z) => (Math.floor((x * 73.13 + z * 191.7 + 1000) * 1000) >>> 0) || 1;
   const hash = (x, z) => Math.abs(Math.sin(x * 51.7 + z * 13.3) * 9973.1) % 1;
   const keep = (x, z, frac) => hi || hash(x, z) < frac;
   const moved = (x, z) => {
@@ -813,4 +814,72 @@ export function createTrees() {
   group.userData.counts = counts;
   console.info('trees', JSON.stringify(counts));
   return group;
+}
+
+// --- Objects page ---------------------------------------------------------------------
+// One plant of each kind, grown by the same code from the same seed as in the scene, with the same materials,
+// but as plain meshes (no chunks, no distance fades) and moved so the base of its stem sits at the origin.
+// [x, z, type] are real places in the layout, so the seed (and the tree) is the one standing there.
+export const TREE_SPECIMENS = {
+  heroLeft: { hero: 'left' },
+  heroRight: { hero: 'right' },
+  beech: { at: [-27.67, -20.47], type: 'beech' },
+  old: { at: [4.14, 23.83], type: 'old' },
+  young: { at: [4.84, 14.31], type: 'young' },
+  sp2: { at: [13.01, 19.19], type: 'beech' },
+  snag: { at: [-12.5, -18.5], type: 'snag', special: true },
+  sapling: { at: [-7.07, 9.32], plant: sapling },
+  shrub: { at: [7.9, 2.2], plant: shrub },
+};
+export function treeSpecimen(kind) {
+  const spec = TREE_SPECIMENS[kind];
+  const spraysI = new Instances(), boughsI = new Instances(), leavesI = new Instances();
+  const remap = (inst, f) => ({ add: (m, cr, cg, cb, sw, ph, v) => inst.add(m, cr, cg, cb, sw, ph, f(v)), get count() { return inst.count; } });
+  const barkOpts = spec.hero
+    ? { tint: [1.5, 1.5, 1.38], desat: 0.5, moss: 0.85, lichen: 0.6, normal: 1.7, mossHeight: 1.3 }
+    : { tint: [1.12, 1.12, 1.04], desat: 0.5, moss: 0.9, lichen: 0.4, normal: 1.4, mossHeight: 1.4 };
+  const bark = barkMaterial('japanese_hackberry_bark', barkOpts);
+  const parts = [];       // [geometries, material]
+  let x, z;
+  if (spec.hero) {
+    const r = rng(1234);
+    const mk = () => { const raw = new Instances(); return { geos: [], twigs: [], raw, leaves: thinned(raw, TIER.heroLeaves), twigDensity: TIER.twigDensity, rootGeos: [], sprays: remap(spraysI, (v) => (v >> 1) * 4 + (v & 1)) }; };
+    const L = mk(), R = mk();
+    heroLeft(L, r);                                   // the right-hand tree grows from the same random stream, after the left
+    const h = spec.hero === 'left' ? L : spec.hero === 'right' ? (heroRight(R, r), R) : null;
+    ({ x, z } = HERO_TREES[spec.hero]);
+    parts.push([h.geos, bark], [h.twigs, bark],
+      [h.rootGeos, barkMaterial('japanese_hackberry_bark', { tint: [0.9, 0.85, 0.78], desat: 0.3, moss: 0.12, lichen: 0, normal: 1.6, mossHeight: 0.5 })]);
+    leavesI.m = h.raw.m; leavesI.c = h.raw.c; leavesI.s = h.raw.s; leavesI.v = h.raw.v; leavesI.count = h.raw.count;
+  } else {
+    [x, z] = spec.at;
+    const out = {
+      geos: [], small: [], stems: [], snags: [], roots: [], contacts: [], crowns: [], realNear: TIER.realUnderstory,
+      sprays: remap(spraysI, (v) => (v >> 1) * 4 + (v & 1)), sprays2: remap(spraysI, (v) => (v >> 1) * 4 + (v & 1) + 2),
+      boughs: remap(boughsI, (v) => v), boughs2: remap(boughsI, (v) => v + 2), leaves: thinned(leavesI, Math.min(1, TIER.heroLeaves * 1.3)),
+    };
+    if (spec.plant) spec.plant(x, z, rng(seedOf(x, z)), out);
+    else forestTree(x, z, rng(seedOf(x, z)), out, 'near', spec.type, !!spec.special);
+    parts.push([[...out.geos, ...out.stems, ...out.small], bark],
+      [out.snags, barkMaterial('tree_bark_03', { tint: [1.25, 1.2, 1.1], desat: 0.85, moss: 0.55, lichen: 0, normal: 2.2, mossHeight: 1.6 })],
+      [out.roots, barkMaterial('japanese_hackberry_bark', { tint: [0.9, 0.85, 0.78], desat: 0.3, moss: 0.12, lichen: 0, normal: 1.6, mossHeight: 0.5 })]);
+  }
+  CUR = null;
+  const group = new THREE.Group();
+  const depth = barkDepth();
+  for (const [geos, mat] of parts) {
+    if (!geos.length) continue;
+    const m = new THREE.Mesh(mergeGeometries(geos), mat);
+    m.customDepthMaterial = depth;
+    group.add(m);
+  }
+  const one = { cell: 1e6, lod: {} };
+  if (leavesI.count) group.add(leavesI.build(leafGeometry({ petiole: false }), leafMaterials(), one));
+  const cs = TIER.name === 'mobile' ? 1 : 2;
+  if (spraysI.count) group.add(spraysI.build(cardGeometry(cs, 0.16, 0.1, 1), cardMaterials('sprays_all', 4, 2), one));
+  if (boughsI.count) group.add(boughsI.build(cardGeometry(cs, 0.12, 0.08, 1), cardMaterials('boughs_all', 4, 1), one));
+  group.position.set(-x, -heightAt(x, z), -z);
+  const root = new THREE.Group();
+  root.add(group);
+  return root;
 }

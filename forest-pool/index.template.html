@@ -119,6 +119,7 @@
   <button type="button" data-toggle="drift" aria-pressed="false">Drift</button>
   <button type="button" id="reload" aria-label="Reload and replay the intro">Reload</button>
   <button type="button" id="hide-ui" aria-label="Hide or show the controls">Hide UI</button>
+  <button type="button" id="objects" aria-label="See every object in the scene on its own">Objects</button>
 </div>
 
 <nav class="hud views" aria-label="Camera views">
@@ -131,7 +132,8 @@
   </div>
 </nav>
 
-<script>document.getElementById('reload').addEventListener('click', () => location.reload());</script>
+<script>document.getElementById('reload').addEventListener('click', () => location.reload());
+document.getElementById('objects').addEventListener('click', () => { location.href = 'objects.html'; });</script>
 <!-- Sound (handpan intro + forest ambience): delete this line (and audio.js) to remove it. -->
 <script src="audio.js"></script>
 

@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hidden River — Objects</title>
+<meta name="description" content="Every object in the Hidden River forest scene, shown on its own.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@1,9..144,400&family=Inter:wght@400;500&display=swap">
+<style>
+  :root {
+    --bg: #1c1d1b;
+    --card: #3b3d3a;            /* matches the thumbnails' background */
+    --card-hover: #444742;
+    --ink: #eef0ea;
+    --ink-dim: rgba(238, 240, 234, 0.62);
+    --line: rgba(238, 240, 234, 0.12);
+    --accent: #7fe0d4;
+    --display: 'Fraunces', 'Iowan Old Style', Georgia, serif;
+    --ui: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+    --pad: max(16px, env(safe-area-inset-left, 0px));
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--ui); overflow-x: hidden; }
+  body.viewing { overflow: hidden; }
+  a { color: inherit; }
+  button { font: inherit; color: inherit; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  header {
+    max-width: 1480px; margin: 0 auto;
+    padding: calc(env(safe-area-inset-top, 0px) + 22px) var(--pad) 8px;
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .back {
+    font-size: 13px; font-weight: 500; text-decoration: none; color: var(--ink-dim);
+    padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; white-space: nowrap;
+    transition: background .2s, color .2s;
+  }
+  .back:hover { background: rgba(255,255,255,.06); color: var(--ink); }
+  h1 { margin: 22px 0 4px; font: italic 400 clamp(28px, 5vw, 44px)/1.05 var(--display); letter-spacing: 0.005em; }
+  .sub { margin: 0; color: var(--ink-dim); font-size: 14px; line-height: 1.5; }
+  #count { color: var(--ink); font-weight: 500; }
+
+  #chips { display: flex; gap: 6px; flex-wrap: wrap; margin: 20px 0 6px; }
+  .chip {
+    cursor: pointer; font-size: 13px; font-weight: 500; padding: 8px 12px; border-radius: 999px;
+    border: 1px solid var(--line); background: transparent; color: var(--ink-dim); transition: background .2s, color .2s, border-color .2s;
+  }
+  .chip span { opacity: .55; font-weight: 400; margin-left: 2px; }
+  .chip:hover { color: var(--ink); background: rgba(255,255,255,.05); }
+  .chip[aria-pressed="true"] { color: var(--ink); background: rgba(127, 224, 212, 0.14); border-color: rgba(127, 224, 212, 0.45); }
+
+  main { max-width: 1480px; margin: 0 auto; padding: 12px var(--pad) calc(env(safe-area-inset-bottom, 0px) + 40px); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  #grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  @media (min-width: 700px) { #grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; } }
+  @media (min-width: 1020px) { #grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; } }
+  @media (min-width: 1300px) { #grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
+  .card { display: block; text-decoration: none; border-radius: 14px; -webkit-tap-highlight-color: transparent; }
+  .card[hidden] { display: none; }
+  .thumb { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--card); transition: background .25s, transform .25s; }
+  .thumb img { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform .35s ease; }
+  .card:hover .thumb img { transform: scale(1.035); }
+  .card:active .thumb { transform: scale(0.985); }
+  .meta { display: flex; flex-direction: column; gap: 3px; padding: 9px 3px 4px; min-width: 0; }
+  .name { font-size: 14px; font-weight: 500; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .cat { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
+
+  /* --- 3D viewer ------------------------------------------------------------- */
+  #viewer { position: fixed; inset: 0; z-index: 10; background: var(--card); display: flex; flex-direction: column; }
+  #viewer[hidden] { display: none; }
+  #view-stage { position: relative; flex: 1; min-height: 0; }
+  #view-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; cursor: grab; }
+  #view-canvas:active { cursor: grabbing; }
+  #view-ph { position: absolute; inset: 0; margin: auto; width: min(100%, 100vh); height: 100%; object-fit: contain; opacity: 0; pointer-events: none; transition: opacity .4s; }
+  #viewer.loading #view-ph { opacity: .55; filter: blur(2px); }
+  .spin { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--accent); animation: sp 0.9s linear infinite; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #viewer.loading .spin { opacity: 1; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+  #viewer.failed .spin { display: none; }
+  .vbar {
+    position: absolute; left: 0; right: 0; top: 0; z-index: 2; display: flex; align-items: center; gap: 10px;
+    padding: calc(env(safe-area-inset-top, 0px) + 12px) max(12px, env(safe-area-inset-right, 0px)) 12px max(12px, env(safe-area-inset-left, 0px));
+    pointer-events: none;
+  }
+  .vbar > * { pointer-events: auto; }
+  .vbtn {
+    cursor: pointer; font-size: 13px; font-weight: 500; padding: 9px 13px; border-radius: 10px;
+    border: 1px solid var(--line); background: rgba(28, 29, 27, 0.55); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    transition: background .2s;
+  }
+  .vbtn:hover { background: rgba(28, 29, 27, 0.8); }
+  .vbar .sp { flex: 1; }
+  .vinfo {
+    position: relative; z-index: 2; padding: 14px max(16px, env(safe-area-inset-right, 0px)) calc(env(safe-area-inset-bottom, 0px) + 16px) max(16px, env(safe-area-inset-left, 0px));
+    background: var(--bg); border-top: 1px solid var(--line);
+  }
+  .vinfo .row { max-width: 900px; margin: 0 auto; }
+  .vinfo h2 { margin: 0; font: italic 400 24px/1.1 var(--display); }
+  .vinfo .tags { margin-top: 6px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-dim); }
+  .vinfo .tags b { color: var(--accent); font-weight: 500; }
+  .vinfo p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-dim); }
+  .hint { position: absolute; left: 0; right: 0; bottom: 10px; text-align: center; font-size: 11.5px; color: var(--ink-dim); pointer-events: none; z-index: 1; }
+  @media (prefers-reduced-motion: reduce) { .thumb img, .spin { transition: none; animation: none; } }
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <a class="back" href="index.html">← Back to the forest</a>
+  </div>
+  <h1>Hidden River — Objects</h1>
+  <p class="sub"><span id="count"></span> that make up the scene, each shown on its own. Tap one to turn it around in 3D.</p>
+  <nav id="chips" aria-label="Filter by category"></nav>
+</header>
+<main>
+  <div id="grid"></div>
+</main>
+
+<section id="viewer" hidden aria-label="Object viewer">
+  <div id="view-stage">
+    <img id="view-ph" alt="">
+    <canvas id="view-canvas" aria-label="3D view. Drag to turn, pinch or scroll to zoom."></canvas>
+    <div class="spin" aria-hidden="true"></div>
+    <div class="vbar">
+      <button type="button" class="vbtn" id="view-back">← Objects</button>
+      <span class="sp"></span>
+      <button type="button" class="vbtn" id="view-reset">Reset view</button>
+    </div>
+    <div class="hint">Drag to turn · pinch or scroll to zoom</div>
+  </div>
+  <div class="vinfo"><div class="row">
+    <h2 id="view-name"></h2>
+    <div class="tags"><b id="view-cat"></b> · <span id="view-src"></span></div>
+    <p id="view-info"></p>
+  </div></div>
+</section>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+<script type="module">
+/*BUNDLE*/
+</script>
+</body>
+</html>

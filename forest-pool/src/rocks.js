@@ -57,7 +57,7 @@ function bedded(mat, { moss = 0.6, blend = 0.14, key = '' } = {}) {
   return mat;
 }
 
-function rockMaterial(set) {
+export function rockMaterial(set) {
   const d = `models/${set}`;
   const o = { repeat: false, flipY: false };
   const mat = new THREE.MeshStandardMaterial({
@@ -67,7 +67,7 @@ function rockMaterial(set) {
   return bedded(mat, { moss: 0.75, key: set });
 }
 
-function pebbleGeometry(seed) {
+export function pebbleGeometry(seed) {
   let g = new THREE.IcosahedronGeometry(1, TIER.name === 'mobile' ? 0 : 1);
   g.deleteAttribute('uv'); g.deleteAttribute('normal');
   g = mergeVertices(g);
@@ -82,7 +82,7 @@ function pebbleGeometry(seed) {
   return g;
 }
 
-function pebbleMaterial() {
+export function pebbleMaterial() {
   const t = tex(A('mossy_rock_diff.jpg'));
   const mat = new THREE.MeshStandardMaterial({ roughness: 0.9, metalness: 0, envMapIntensity: 0.6 });
   bedded(mat, { moss: 0.35, blend: 0.03, key: 'peb' });
@@ -99,6 +99,13 @@ function pebbleMaterial() {
         #include <map_fragment>`);
   });
   return mat;
+}
+
+// Scanned deadwood (the fallen trunk and the stump): its own textures, bedded like the boulders.
+export function logMaterial(id) {
+  const d = `models/${id}`, o = { repeat: false, flipY: false };
+  const mat = new THREE.MeshStandardMaterial({ map: tex(A(`${d}/diff.jpg`), o), normalMap: tex(A(`${d}/nor.jpg`), { ...o, srgb: false }), roughness: 0.9, metalness: 0 });
+  return bedded(mat, { moss: 0.8, blend: 0.1, key: id });
 }
 
 export function createRocks() {
@@ -187,10 +194,7 @@ export function createRocks() {
   // A fallen trunk lying from the bank into the riffle, and an old stump beside the trail.
   const wood = (id, place) => loadModel(id).then(([v]) => {
     if (!v) return;
-    const d = `models/${id}`, o = { repeat: false, flipY: false };
-    const mat = new THREE.MeshStandardMaterial({ map: tex(A(`${d}/diff.jpg`), o), normalMap: tex(A(`${d}/nor.jpg`), { ...o, srgb: false }), roughness: 0.9, metalness: 0 });
-    bedded(mat, { moss: 0.8, blend: 0.1, key: id });
-    const m = new THREE.Mesh(v.geo, mat);
+    const m = new THREE.Mesh(v.geo, logMaterial(id));
     place(m, v);
     m.receiveShadow = true;
     registerMesh(m, { tag: 'logs', shadow: 1, mirror: 1, mirrorDist: 45, full: 150, zero: 150 });

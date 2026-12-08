@@ -4,7 +4,7 @@ const params = new URLSearchParams(location.search);
 export const IS_TOUCH = matchMedia('(pointer: coarse)').matches;
 export const QUALITY = params.get('q') || (IS_TOUCH ? 'mobile' : 'high');
 
-const TIERS = {
+export const TIERS = {
   high: {
     // resolution: starts at prStart, settles within the first seconds between prMin and pixelRatio (see main.js)
     pixelRatio: 2.0, prStart: 1.5, prMin: 1.0, msaa: 4, sharpen: 0.1,

@@ -29,6 +29,19 @@ function instanced(variants, lists, materials, lod, cell = 16) {
   return group;
 }
 
+// Shading of the scanned ground plants (shared with the Objects page).
+export const PLANT_LOOK = {
+  fern_02: { amount: 0.05, flutter: 0.006, tint: [0.62, 0.78, 0.42] },
+  grass_medium_01: { amount: 0.18, flutter: 0.01, tint: [0.62, 0.78, 0.4], shadow: false },
+  celandine_01: { amount: 0.06, flutter: 0.004, tint: [0.7, 0.8, 0.5], shadow: false },
+};
+export function stickMaterial() {
+  const d = 'models/dry_branches_medium_01', o = { repeat: false, flipY: false };
+  const mat = new THREE.MeshStandardMaterial({ map: tex(A(`${d}/diff.jpg`), o), normalMap: tex(A(`${d}/nor.jpg`), { ...o, srgb: false }), roughness: 0.9, metalness: 0 });
+  underwater(mat); dapple(mat);
+  return mat;
+}
+
 const nearRock = (x, z, pad) => ROCKS.some((k) => Math.hypot(k.x - x, k.z - z) < k.r * 0.85 + pad);
 const nearHero = (x, z, d) => Math.hypot(x - HERO_TREES.left.x, z - HERO_TREES.left.z) < d || Math.hypot(x - HERO_TREES.right.x, z - HERO_TREES.right.z) < d;
 
@@ -74,7 +87,7 @@ export function createGroundCover() {
       // the lush ones grow where people stand and look: beside the trail and at the landing
       const hero = TIER.name !== 'mobile' && (Math.hypot(f.x - 0.6, f.z - 6.0) < 6 || Math.hypot(f.x - 1.0, f.z - 2.5) < 4);
       const set = h < (hero ? 0.7 : TIER.fernBig) && big.length ? big : small; lists[set[i % set.length]].push(f); });
-    const mats = plantMaterials('fern_02', { amount: 0.05, flutter: 0.006, tint: [0.62, 0.78, 0.42] });
+    const mats = plantMaterials('fern_02', PLANT_LOOK.fern_02);
     group.add(instanced(variants, lists, mats, { tag: 'ferns', full: 18, zero: 36, min: 0, shadow: TIER.plantShadows ? 0.25 : 0, mirror: 0 }, 32));
   });
 
@@ -144,7 +157,7 @@ export function createGroundCover() {
     // a fuzz of tiny tufts so mossy ground is never a bare painted plane
     const tiny = use.map((v, i) => (/tiny/.test(v.name) ? i : -1)).filter((i) => i >= 0);
     fuzz.forEach((g) => lists[tiny[Math.floor(r() * tiny.length)]].push(g));
-    const mats = plantMaterials('grass_medium_01', { amount: 0.18, flutter: 0.01, tint: [0.62, 0.78, 0.4], shadow: false });
+    const mats = plantMaterials('grass_medium_01', PLANT_LOOK.grass_medium_01);
     group.add(instanced(use, lists, mats, (name) => (/tiny/.test(name) ? { tag: 'grass', full: 9, zero: 20 } : { tag: 'grass', full: 12, zero: 28 }), 20));
   });
 
@@ -166,7 +179,7 @@ export function createGroundCover() {
     const use = variants.filter((v) => /_e_/.test(v.name));
     const lists = use.map(() => []);
     herbs.forEach((h, i) => lists[i % use.length].push(h));
-    const mats = plantMaterials('celandine_01', { amount: 0.06, flutter: 0.004, tint: [0.7, 0.8, 0.5], shadow: false });
+    const mats = plantMaterials('celandine_01', PLANT_LOOK.celandine_01);
     group.add(instanced(use, lists, mats, { tag: 'herbs', full: 9, zero: 20 }, 24));
   });
 
@@ -181,9 +194,7 @@ export function createGroundCover() {
     sticks.push({ x, z, y: heightAt(x, z) - 0.03, s: 0.6 + r() * 0.7, rot: r() * 6.283, tx: (r() - 0.5) * 0.12, tz: (r() - 0.5) * 0.12, c: [v, v * 0.97, v * 0.9] });
   }
   loadModel('dry_branches_medium_01').then((variants) => {
-    const d = 'models/dry_branches_medium_01', o = { repeat: false, flipY: false };
-    const mat = new THREE.MeshStandardMaterial({ map: tex(A(`${d}/diff.jpg`), o), normalMap: tex(A(`${d}/nor.jpg`), { ...o, srgb: false }), roughness: 0.9, metalness: 0 });
-    underwater(mat); dapple(mat);
+    const mat = stickMaterial();
     const lists = variants.map(() => []);
     variants = variants.slice(0, 1);
     sticks.forEach((k, i) => lists[0].push(k));
