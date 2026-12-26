@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>Two-player chess</title>
-<meta name="claude:search" content="Traditional chess for two people sharing one phone, tablet or computer. Tap a piece to see where it can go, then tap or drag to move; full standard rules including check, castling, en passant and promotion. Undo, a move list to step back through the game, and a button to turn the board for the other player. Moves make wooden knock sounds. A tilted 3D walnut board with standing wooden pieces, like the chess games that come with desktop computers. Pass and play, chessboard.">
+<meta name="claude:search" content="Traditional chess for two people sharing one phone, tablet or computer. Tap a piece to see where it can go, then tap or drag to move; full standard rules including check, castling, en passant and promotion. Undo, a move list to step back through the game, and a button to turn the board for the other player. Moves make wooden knock sounds. A 3D walnut board seen square from above with standing wooden pieces, like the chess games that come with desktop computers. Pass and play, chessboard.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -179,7 +179,8 @@ const sound=(()=>{
 })();
 </script>
 <script>
-// 3D view: a wooden board seen from the player's chair, with standing pieces.
+// 3D view. The camera looks straight down, so the board is a true square; it stands a little
+// towards the player with its lens shifted, so the pieces still show their shape.
 function makeView(T,{mergeGeometries,mergeVertices},host){
   const gl=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
   gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap;gl.shadowMap.autoUpdate=false;
@@ -370,16 +371,17 @@ diffuseColor.rgb=mix(tone,uC,pores*.38);
 
   const calm=matchMedia('(prefers-reduced-motion:reduce)');
   let on=[],held=null,raf=0,last=0,facing=0,first=true;
+  const STEP=.56;cam.up.set(0,0,-1);
   // Move the camera back until the board and the far pieces just fit, then centre them.
   const v=new T.Vector3();
   function fit(){
-    const tall=cam.aspect<1.1,thin=tall||host.clientHeight<520,up=(tall?67:57)*Math.PI/180,b=4+(thin?.36:.95),pts=[];
+    const tall=cam.aspect<1.1,thin=tall||host.clientHeight<520,b=4+(thin?.36:.95),pts=[];
     slim.visible=thin;wide.visible=!thin;
     for(const x of [-b,b])for(const z of [-b,b])pts.push([x,-.36,z],[x,0,z]);
     for(const x of [-3.7,3.7])for(const z of [-3.6,3.6])pts.push([x,1.5,z]);
     let lo=12,hi=110,y=0;const turn=world.rotation.y;
     const probe=d=>{
-      cam.position.set(0,Math.sin(up)*d,Math.cos(up)*d);cam.lookAt(0,0,0);cam.updateMatrixWorld();cam.updateProjectionMatrix();
+      cam.position.set(0,d,d*STEP);cam.lookAt(0,0,d*STEP);cam.updateMatrixWorld();cam.updateProjectionMatrix();
       let x=0,t=-9,u=9;for(const p of pts){v.set(...p).applyAxisAngle(T.Object3D.DEFAULT_UP,turn).project(cam);x=Math.max(x,Math.abs(v.x));t=Math.max(t,v.y);u=Math.min(u,v.y)}
       y=(t+u)/2;return x<.985&&t-u<1.95;
     };
