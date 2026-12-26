@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tournament chess</title>
+<meta name="claude:search" content="A full 3D chess game on a wooden tournament board with Staunton pieces. Play the computer at seven levels, play a friend on one screen, or watch two computers. Has a working chess clock, captured pieces beside the board, a scoresheet, hints, takebacks and post-game analysis, like a chess app or chess simulator.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zilla+Slab:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{
+"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+"three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<main>
+  <section id="table" aria-label="Board">
+    <canvas id="c" tabindex="0" aria-label="Chess board. Arrow keys move the cursor, Enter picks up and puts down, Escape cancels. Drag empty table to turn the view."></canvas>
+    <div class="plate" id="far"><span class="who"></span><span class="lead"></span><time></time></div>
+    <div class="plate" id="near"><span class="who"></span><span class="lead"></span><time></time></div>
+    <div id="views"><button id="v-seat" type="button">Seat view</button><button id="v-top" type="button">Top view</button><button id="v-flip" type="button">Flip board</button></div>
+    <p id="load" role="status">Carving the pieces…</p>
+  </section>
+  <aside>
+    <header><h1>Tournament chess</h1><p id="status" role="status"></p><p id="opening"></p></header>
+    <div id="bar" hidden><i></i><b></b></div>
+    <svg id="graph" hidden role="img" aria-label="Evaluation over the game"></svg>
+    <p id="verdict" hidden></p>
+    <ol id="moves" aria-label="Moves"></ol>
+    <div class="row" id="steps"><button type="button" data-go="first" aria-label="First position">«</button><button type="button" data-go="-1" aria-label="Back one move">‹</button><button type="button" data-go="1" aria-label="Forward one move">›</button><button type="button" data-go="last" aria-label="Latest position">»</button></div>
+    <div class="row" id="acts">
+      <button type="button" id="undo">Take back</button><button type="button" id="hint">Hint</button><button type="button" id="draw">Offer draw</button><button type="button" id="resign">Resign</button>
+      <button type="button" id="again">Rematch</button><button type="button" id="study">Analyse game</button>
+    </div>
+    <div class="row"><button type="button" id="new" class="main">New game</button><button type="button" id="opts">Options</button><button type="button" id="share">Save or load</button></div>
+  </aside>
+</main>
+
+<dialog id="d-new"><form method="dialog">
+  <h2>New game</h2>
+  <fieldset><legend>Play against</legend><div class="pick" id="p-mode"></div></fieldset>
+  <fieldset id="f-level"><legend>Computer strength</legend><div class="pick" id="p-level"></div><p id="lnote"></p></fieldset>
+  <fieldset id="f-side"><legend>Your pieces</legend><div class="pick" id="p-side"></div></fieldset>
+  <fieldset><legend>Clock</legend><div class="pick" id="p-tc"></div></fieldset>
+  <div class="row"><button type="submit" value="go" class="main">Start game</button><button type="submit" value="no">Cancel</button></div>
+</form></dialog>
+<dialog id="d-promo"><h2>Promote to</h2><div class="men"></div></dialog>
+<dialog id="d-opts"><form method="dialog"><h2>Options</h2><div id="toggles"></div><div class="row"><button class="main">Done</button></div></form></dialog>
+<dialog id="d-share"><form method="dialog"><h2>Save or load</h2>
+  <label for="pgn">Game record (PGN) or position (FEN)</label><textarea id="pgn" rows="9" spellcheck="false"></textarea><p id="perr" role="alert"></p>
+  <div class="row"><button type="button" id="copy" class="main">Copy game</button><button type="button" id="copyfen">Copy position</button><button type="button" id="loadpgn">Load this text</button><button>Close</button></div></form></dialog>
+<dialog id="d-ask"><form method="dialog"><h2></h2><div class="row"><button value="yes" class="main">Yes</button><button value="no">No</button></div></form></dialog>
+
+<script src="engine.js"></script><script src="openings.js"></script><script src="pieces.js"></script><script src="stage.js"></script><script src="game.js"></script>
+<script type="module">
+const load = document.getElementById('load');
+try {
+  const THREE = await import('three'), { OrbitControls } = await import('three/addons/controls/OrbitControls.js');
+  const hot = window.claude?.hot, start = d => startGame(THREE, OrbitControls, d || {});
+  hot?.ready ? hot.ready(start) : start(hot?.data);
+} catch (e) { load.textContent = 'The 3D library could not load. Check the connection and reload.'; console.error(e); }
+</script>
+</body>
+</html>
