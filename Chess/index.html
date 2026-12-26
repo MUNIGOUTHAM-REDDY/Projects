@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>Two-player chess</title>
-<meta name="claude:search" content="Traditional chess for two people sharing one phone, tablet or computer. Tap a piece to see where it can go, then tap or drag to move; full standard rules including check, castling, en passant and promotion. Undo, a move list to step back through the game, and a button to turn the board for the other player. A tilted 3D walnut board with standing wooden pieces, like the chess games that come with desktop computers. Pass and play, chessboard.">
+<meta name="claude:search" content="Traditional chess for two people sharing one phone, tablet or computer. Tap a piece to see where it can go, then tap or drag to move; full standard rules including check, castling, en passant and promotion. Undo, a move list to step back through the game, and a button to turn the board for the other player. Moves make wooden knock sounds. A tilted 3D walnut board with standing wooden pieces, like the chess games that come with desktop computers. Pass and play, chessboard.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -141,6 +141,42 @@ function notate(s,m){
   }
   return o+(inCheck(n)?legal(n).length?'+':'#':'');
 }
+</script>
+<script>
+// Wooden sounds, made in the browser: a felted piece landing on a hollow board.
+// Each knock is a few quickly fading tones, a tiny click of contact and a low thump.
+function knock(rate,{pitch,hard,body,ring}){
+  const n=Math.floor(rate*.26),a=new Float32Array(n),tau=Math.PI*2;
+  const tones=[[1,.055,.62],[2.57,.032,.4*hard],[4.21,.019,.26*hard],[6.9,.01,.16*hard]];
+  let soft=0;
+  for(let i=0;i<n;i++){
+    const t=i/rate,rise=Math.min(1,t/.0012);let v=body*Math.sin(tau*132*t)*Math.exp(-t/.045);
+    for(const [m,fade,loud] of tones)v+=loud*Math.sin(tau*pitch*m*t+m)*Math.exp(-t/(fade*ring));
+    soft+=((Math.random()*2-1)-soft)*.45;v+=soft*hard*.7*Math.exp(-t/.004);
+    a[i]=v*rise;
+  }
+  for(const [late,loud] of [[.011,.16],[.023,.1],[.037,.06]]){const k=Math.floor(late*rate);for(let i=n-1;i>=k;i--)a[i]+=a[i-k]*loud} // the room
+  let top=0;for(const v of a)top=Math.max(top,Math.abs(v));
+  for(let i=0;i<n;i++)a[i]*=.9/top*Math.min(1,(n-i)/(rate*.03));
+  return a;
+}
+const SOUNDS={place:{pitch:410,hard:.8,body:.7,ring:.55},clack:{pitch:760,hard:1.3,body:.15,ring:.5},touch:{pitch:620,hard:.7,body:.05,ring:.3}};
+const sound=(()=>{
+  let ac=null;const made={};
+  function wake(){ // browsers allow sound only after a touch or key
+    try{
+      ac??=new (window.AudioContext||window.webkitAudioContext)();
+      if(ac.state!=='running')ac.resume().catch(()=>{});
+    }catch{}
+  }
+  for(const e of ['pointerdown','pointerup','click','keydown'])addEventListener(e,wake,true);
+  return (kind,loud=1,wait=0,pitch=1)=>{
+    if(!ac)return;
+    if(!made[kind]){const a=knock(ac.sampleRate,SOUNDS[kind]);made[kind]=ac.createBuffer(1,a.length,ac.sampleRate);made[kind].copyToChannel(a,0)}
+    const src=ac.createBufferSource(),vol=ac.createGain();src.buffer=made[kind];src.playbackRate.value=pitch*(.96+Math.random()*.08);
+    vol.gain.value=loud*(.92+Math.random()*.08);src.connect(vol).connect(ac.destination);src.start(ac.currentTime+wait);
+  };
+})();
 </script>
 <script>
 // 3D view: a wooden board seen from the player's chair, with standing pieces.
@@ -423,7 +459,7 @@ function reset(list){
 }
 function save(){try{localStorage.setItem(STORE,JSON.stringify(moves))}catch{}}
 const live=()=>cur===moves.length;
-function look(n){cur=Math.max(0,Math.min(moves.length,n));sel=-1;promo=asking=null;draw()}
+function look(n){n=Math.max(0,Math.min(moves.length,n));if(n!==cur)sound('place',.45,view?.ok()?.15:0);cur=n;sel=-1;promo=asking=null;draw()}
 const side=c=>c==='w'?'White':'Black';
 function status(){
   if(!live())return 'Looking back';
@@ -450,11 +486,19 @@ function draw(){
   const ol=bar.querySelector('ol'),li=ol.children[cur-1];
   if(li)ol.scrollLeft=li.offsetLeft-(ol.clientWidth-li.offsetWidth)/2;
 }
-function tryMove(from,to){
+// Bigger pieces land with a deeper knock.
+const DEEP={p:1.14,n:1,b:1.02,r:.95,q:.88,k:.85};
+function moveSound(m,dropped){
+  const p=s.b[m.from][1],take=s.b[m.to]||p==='p'&&m.to===s.ep,wait=dropped||!view?.ok()||matchMedia('(prefers-reduced-motion:reduce)').matches?0:.2;
+  if(take)sound('clack',.75,wait,DEEP[p]);
+  sound('place',.8,wait+(take?.075:0),DEEP[p]);
+  if(p==='k'&&Math.abs(m.to-m.from)===2)sound('place',.7,wait+.15,DEEP.r);
+}
+function tryMove(from,to,dropped){
   const ms=can.filter(m=>m.from===from&&m.to===to);
   if(!ms.length)return false;
   sel=-1;
-  if(ms[0].promo){promo={from,to};asking=null;sel=from}else{play(ms[0]);save()}
+  if(ms[0].promo){promo={from,to};asking=null;sel=from}else{moveSound(ms[0],dropped);play(ms[0]);save()}
   draw();return true;
 }
 const mine=i=>i>=0&&live()&&!over&&s.b[i][0]===s.turn;
@@ -462,7 +506,7 @@ function choose(i){ // tap or keyboard
   if(!live()){look(moves.length);return}
   if(promo){promo=null;sel=-1;draw();return}
   if(sel>=0&&sel!==i&&tryMove(sel,i))return;
-  sel=mine(i)&&i!==sel?i:-1;draw();
+  sel=mine(i)&&i!==sel?i:-1;if(sel>=0)sound('touch',.22);draw();
 }
 const canGo=(from,to)=>to>=0&&can.some(m=>m.from===from&&m.to===to);
 // A tall piece can hide the square behind it, so prefer whichever of the two is a legal move.
@@ -486,7 +530,7 @@ table.addEventListener('pointermove',e=>{
   const w=board.clientWidth/8;
   if(!drag.on){
     if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8)return;
-    drag.on=true;sel=drag.i;draw();
+    drag.on=true;sel=drag.i;sound('touch',.22);draw();
     if(!view?.ok())ghost.innerHTML=art(s.b[drag.i]),
     ghost.style.cssText=`display:block;width:${w}px;height:${w}px`;
     board.children[drag.i].firstChild.style.opacity=.25;
@@ -499,7 +543,7 @@ function endDrag(e,drop){
   const d=drag,to=drop?squareAt(e,d.i):-1;drag=null;ghost.style.display='none';
   if(d.on){
     const g=board.children[d.i].firstChild;if(g)g.style.opacity='';
-    if(!drop||!tryMove(d.i,to)){sel=-1;draw()}
+    if(!drop||!tryMove(d.i,to,true)){sel=-1;draw()}
   }else if(drop&&(d.i>=0||!live()))choose(d.i);
 }
 table.addEventListener('pointerup',e=>endDrag(e,true));
@@ -511,14 +555,14 @@ table.addEventListener('contextmenu',e=>e.preventDefault());
 bar.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
-  if(d.promo){const m={...promo,promo:d.promo};promo=null;sel=-1;play(m);save()}
+  if(d.promo){const m={...promo,promo:d.promo};promo=null;sel=-1;moveSound(m);play(m);save()}
   else if(d.step||d.go){look(d.go?+d.go:cur+ +d.step);return}
   else if('live' in d){look(moves.length);return}
-  else if('undo' in d){if(promo){promo=null;sel=-1}else{reset(moves.slice(0,-1));save()}}
+  else if('undo' in d){if(promo){promo=null;sel=-1}else{reset(moves.slice(0,-1));save();sound('place',.55,view?.ok()?.15:0)}}
   else if('new' in d&&moves.length&&!over)asking=true;
   else if('turn' in d){turned=!turned;try{localStorage.setItem(SIDE,turned?'1':'')}catch{}}
   else if('no' in d)asking=null;
-  else {reset();save()}
+  else {reset();save();for(let i=0;i<4;i++)sound('place',.4,.1+i*.07,.9+i*.08)}
   draw();
 });
 addEventListener('keydown',e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){e.preventDefault();look(cur+k)}});
