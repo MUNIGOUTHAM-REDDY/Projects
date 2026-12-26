@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>Two-player chess</title>
-<meta name="claude:search" content="Traditional chess for two people sharing one phone, tablet or computer. Tap a piece to see where it can go, then tap or drag to move; full standard rules including check, castling, en passant and promotion. Undo, a move list to step back through the game, and a button to turn the board for the other player. Moves make wooden knock sounds. A 3D walnut board seen square from above with standing wooden pieces, like the chess games that come with desktop computers. Pass and play, chessboard.">
+<meta name="claude:search" content="Traditional chess for two people sharing one phone, tablet or computer. Tap a piece to see where it can go, then tap or drag to move; full standard rules including check, castling, en passant and promotion. Undo, a move list to step back through the game, and a button to turn the board for the other player. Moves make wooden knock sounds, a king in check glows red, and checkmate is announced. A 3D walnut board seen square from above with standing cream wood and black pieces, like the chess games that come with desktop computers. Pass and play, chessboard.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -20,8 +20,9 @@ body{background:#1c1c1c radial-gradient(ellipse at 50% 40%,#5c5b59,#363534 55%,#
 #board button.d{background:#75492f}
 #board button.was{background:#c9a94e}
 #board button.on{background:#e8c13f}
-#board button.go{background-image:radial-gradient(#2fa042 21%,#0000 22%)}
-#board button.take{box-shadow:inset 0 0 0 4px #e02a1f}
+#board button.go{background-image:radial-gradient(#0007 21%,#0000 22%)}
+#board button.take{box-shadow:inset 0 0 0 4px #0008}
+#board button.check{background:#d8382c}
 #board button:focus-visible{outline:3px solid #3d9bff;outline-offset:-3px}
 svg{display:block;width:100%;height:100%;pointer-events:none}
 #bar{width:min(100%,560px);flex:none;padding:4px 12px max(12px,env(safe-area-inset-bottom,0px));display:grid;gap:8px}
@@ -39,6 +40,15 @@ svg{display:block;width:100%;height:100%;pointer-events:none}
 #bar .log [aria-current]{background:#e8c13f;color:#1e1a10}
 #bar .p{width:48px;height:48px;padding:1px;background:#a98a6b}
 .row{display:flex;gap:8px}
+#end{position:absolute;z-index:1;display:none;padding:20px 24px;border-radius:14px;background:#161616ee;border:1px solid #fff3;text-align:center;cursor:default;box-shadow:0 12px 40px #000a}
+#end.show{display:block;animation:rise .35s .7s both}
+#end b{display:block;font-size:32px;line-height:1.1}
+#end p{margin:6px 0 16px;font-size:18px;color:#d5d5d5}
+#end button{font:inherit;font-size:16px;font-weight:600;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #fff5;background:none;color:#fff;cursor:pointer;touch-action:manipulation}
+#end button[data-new]{background:#f0dfbf;color:#1a1a1a;border-color:#f0dfbf}
+#end button:focus-visible{outline:3px solid #3d9bff}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}}
+@media(prefers-reduced-motion:reduce){#end.show{animation:none}}
 #ghost{position:fixed;pointer-events:none;z-index:2;display:none}
 @media(orientation:landscape) and (max-height:520px){body{flex-direction:row}#table{height:100%}#bar{width:310px;padding-top:12px}#bar .act button{padding:0 8px;font-size:15px}.top{flex-wrap:wrap}}
 </style>
@@ -60,7 +70,7 @@ svg{display:block;width:100%;height:100%;pointer-events:none}
 <g id="br" stroke-linecap="round" stroke-linejoin="round" transform="translate(9.000000, 8.000000)"><polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="0 26 22 26 22 23.4 0 23.4" /><polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="2.85185185 19.9333333 4.07407407 17.7666667 17.9259259 17.7666667 19.1481481 19.9333333" /><polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="2.44444444 23.4 2.44444444 19.9333333 19.5555556 19.9333333 19.5555556 23.4" /><polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="4.07407407 17.7666667 4.07407407 6.5 17.9259259 6.5 17.9259259 17.7666667" /><polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="4.07407407 6.5 1.62962963 4.33333333 20.3703704 4.33333333 17.9259259 6.5" /><polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="1.62962963 4.33333333 1.62962963 0 4.88888889 0 4.88888889 1.73333333 8.96296296 1.73333333 8.96296296 0 13.037037 0 13.037037 1.73333333 17.1111111 1.73333333 17.1111111 0 20.3703704 0 20.3703704 4.33333333" /><polyline stroke="#FFFFFF" points="2.44444444 22.9666667 19.5555556 22.9666667 19.5555556 22.9666667" /><line x1="3.25925926" y1="19.5" x2="18.7407407" y2="19.5" stroke="#FFFFFF" /><line x1="4.07407407" y1="17.7666667" x2="17.9259259" y2="17.7666667" stroke="#FFFFFF" /><line x1="4.07407407" y1="6.5" x2="17.9259259" y2="6.5" stroke="#FFFFFF" /><line x1="1.62962963" y1="4.33333333" x2="20.3703704" y2="4.33333333" stroke="#FFFFFF" /></g>
 <g id="bp" transform="translate(10.000000, 8.000000)" fill="#000000" stroke="#000000" stroke-linecap="round" stroke-width="1.5"><path d="M10,0 C8.15833333,0 6.66666667,1.50129032 6.66666667,3.35483871 C6.66666667,4.10129032 6.90833333,4.78903226 7.31666667,5.35096774 C5.69166667,6.29032258 4.58333333,8.04322581 4.58333333,10.0645161 C4.58333333,11.7670968 5.36666667,13.2851613 6.59166667,14.2832258 C4.09166667,15.1722581 0.416666667,18.9380645 0.416666667,25.5806452 L19.5833333,25.5806452 C19.5833333,18.9380645 15.9083333,15.1722581 13.4083333,14.2832258 C14.6333333,13.2851613 15.4166667,11.7670968 15.4166667,10.0645161 C15.4166667,8.04322581 14.3083333,6.29032258 12.6833333,5.35096774 C13.0916667,4.78903226 13.3333333,4.10129032 13.3333333,3.35483871 C13.3333333,1.50129032 11.8416667,0 10,0 Z" /></g>
 </defs></svg>
-<div id="table"><div id="board"></div></div>
+<div id="table"><div id="board"></div><div id="end" role="alertdialog" aria-labelledby="endTitle"><b id="endTitle"></b><p id="endText"></p><div class="row"><button data-new>New game</button><button data-see>See board</button></div></div></div>
 <div id="bar"></div>
 <div id="ghost"></div>
 <script>
@@ -165,6 +175,7 @@ const sound=(()=>{
   let ac=null;const made={};
   function wake(){ // browsers allow sound only after a touch or key
     try{
+      if(navigator.audioSession)navigator.audioSession.type='playback'; // iPhone and iPad: play even with the silent switch on
       ac??=new (window.AudioContext||window.webkitAudioContext)();
       if(ac.state!=='running')ac.resume().catch(()=>{});
     }catch{}
@@ -347,7 +358,7 @@ diffuseColor.rgb=mix(tone,uC,pores*.38);
   }
   const skin={
     w:timber('#f0dfbf','#d3b283','#a37a4c',9,{envMapIntensity:.8,roughness:.34,clearcoat:.8,clearcoatRoughness:.2}),
-    b:timber('#533a2d','#2f1e16','#150c08',9,{envMapIntensity:1.15,roughness:.33,clearcoat:.75,clearcoatRoughness:.18})
+    b:new T.MeshPhysicalMaterial({envMap,vertexColors:true,color:'#141416',envMapIntensity:1,roughness:.34,clearcoat:.7,clearcoatRoughness:.2})
   };
   // Soft dark contact patch under each foot.
   const patch=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),f=g.createRadialGradient(32,32,14,32,32,32);f.addColorStop(0,'rgba(0,0,0,.75)');f.addColorStop(.45,'rgba(0,0,0,.42)');f.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=f;g.fillRect(0,0,64,64);return new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false})})(),patchShape=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
@@ -363,10 +374,10 @@ diffuseColor.rgb=mix(tone,uC,pores*.38);
   // Marks: last move, chosen square, keyboard square, dots for open squares, rings for captures.
   const flat=(q,color,opacity,y,over)=>{const m=new T.Mesh(q.rotateX(-Math.PI/2),new T.MeshBasicMaterial({color,opacity,transparent:true,depthWrite:false,depthTest:!over,toneMapped:false}));m.position.y=y;m.visible=false;m.renderOrder=over?2:1;world.add(m);return m};
   const tile=()=>new T.PlaneGeometry(1,1);
-  const trail=[0,1].map(()=>flat(tile(),'#ffd23c',.36,.006)),chosen=flat(tile(),'#ffd23c',.6,.008),spot=flat(new T.RingGeometry(.62,.7,4,1,Math.PI/4),'#3d9bff',1,.012,true);
+  const trail=[0,1].map(()=>flat(tile(),'#ffd23c',.36,.006)),chosen=flat(tile(),'#ffd23c',.6,.008),danger=flat(tile(),'#e0281c',.78,.009),spot=flat(new T.RingGeometry(.62,.7,4,1,Math.PI/4),'#3d9bff',1,.012,true);
   const dots=[],rings=[];
-  for(let i=0;i<28;i++)dots.push(flat(new T.CircleGeometry(.16,32),'#2fa042',.9,.01,true));
-  for(let i=0;i<8;i++)rings.push(flat(new T.RingGeometry(.4,.495,48),'#e02a1f',1,.01));
+  for(let i=0;i<28;i++)dots.push(flat(new T.CircleGeometry(.15,32),'#0b0b0b',.52,.01,true));
+  for(let i=0;i<8;i++)rings.push(flat(new T.RingGeometry(.405,.49,48),'#0b0b0b',.5,.01));
   const put=(o,i)=>{o.position.x=(i&7)-3.5;o.position.z=(i>>3)-3.5;o.visible=true};
 
   const calm=matchMedia('(prefers-reduced-motion:reduce)');
@@ -400,7 +411,7 @@ diffuseColor.rgb=mix(tone,uC,pores*.38);
     gl.shadowMap.needsUpdate=true;gl.render(scene,cam);if(busy)wake();
   }
   const wake=()=>{if(!raf){raf=requestAnimationFrame(tick)}},poke=()=>{if(!raf)last=performance.now();wake()};
-  function sync(b,sel,targets,recent,turned){
+  function sync(b,sel,targets,recent,turned,king){
     facing=turned?Math.PI:0;if(first){world.rotation.y=facing;first=false;fit()}
     held=null;const next=Array(64).fill(null),spare=[];
     on.forEach((x,i)=>{if(x)b[i]===x.p?next[i]=x:spare.push(x)});
@@ -414,6 +425,7 @@ diffuseColor.rgb=mix(tone,uC,pores*.38);
     for(const x of spare)world.remove(x.o);
     on=next;
     if(sel>=0)put(chosen,sel);else chosen.visible=false;
+    if(king>=0)put(danger,king);else danger.visible=false;
     trail.forEach((m,k)=>{if(recent)put(m,k?recent.to:recent.from);else m.visible=false});
     for(const m of [...dots,...rings])m.visible=false;
     let n=0,r=0;for(const {to,take} of targets)put(take?rings[r++]:dots[n++],to);
@@ -445,7 +457,7 @@ diffuseColor.rgb=mix(tone,uC,pores*.38);
 const $=i=>document.getElementById(i),board=$('board'),ghost=$('ghost'),table=$('table'),bar=$('bar'),STORE='chess-moves',SIDE='chess-turned';
 const NAMES={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
 const art=p=>`<svg viewBox="0 0 40 40"><use href="#${p}"/></svg>`;
-let s,states,names,cur,moves,seen,can,sel,promo,asking,over,drag=null,view=null,turned=false;
+let s,states,names,cur,moves,seen,can,sel,promo,asking,over,drag=null,view=null,turned=false,endSeen=false;
 const same=(m,x)=>m.from===x.from&&m.to===x.to&&(m.promo||'')===(x.promo||'');
 function play(m){
   names.push(notate(s,m));s=apply(s,m);moves.push(m);states.push(s);cur=moves.length;can=legal(s);
@@ -456,7 +468,7 @@ function play(m){
   else if(s.half>=100)over='Draw by 50-move rule';
 }
 function reset(list){
-  s=fresh();states=[s];names=[];cur=0;moves=[];seen={[key(s)]:1};can=legal(s);sel=-1;promo=asking=null;over='';
+  endSeen=false;s=fresh();states=[s];names=[];cur=0;moves=[];seen={[key(s)]:1};can=legal(s);sel=-1;promo=asking=null;over='';
   for(const m of Array.isArray(list)?list:[]){const ok=!over&&can.find(x=>same(x,m));if(!ok)break;play(ok)}
 }
 function save(){try{localStorage.setItem(STORE,JSON.stringify(moves))}catch{}}
@@ -470,16 +482,22 @@ function status(){
   return (inCheck(s)?'Check. ':'')+side(s.turn)+' to move';
 }
 function draw(){
-  const b=states[cur].b,recent=moves[cur-1];
+  const b=states[cur].b,recent=moves[cur-1],king=inCheck(states[cur])?b.indexOf(states[cur].turn+'k'):-1;
   const targets=new Map(sel<0||promo?[]:can.filter(m=>m.from===sel).map(m=>[m.to,!!s.b[m.to]||m.to===s.ep&&s.b[sel][1]==='p']));
-  view?.sync(b,sel,[...targets].map(([to,take])=>({to,take})),recent,turned);
+  view?.sync(b,sel,[...targets].map(([to,take])=>({to,take})),recent,turned,king);
   document.body.classList.toggle('turned',turned);
   [...board.children].forEach((e,i)=>{
     const p=b[i];
-    e.className=(((i>>3)+i)%2?'d ':'')+(p[0]||'')+(recent&&(i===recent.from||i===recent.to)?' was':'')+(i===sel?' on':'')+(targets.has(i)?targets.get(i)?' take':' go':'');
+    e.className=(((i>>3)+i)%2?'d ':'')+(p[0]||'')+(recent&&(i===recent.from||i===recent.to)?' was':'')+(i===king?' check':'')+(i===sel?' on':'')+(targets.has(i)?targets.get(i)?' take':' go':'');
     if(e.dataset.p!==p){e.dataset.p=p;e.innerHTML=p?art(p):''}
     e.setAttribute('aria-label','abcdefgh'[i&7]+(8-(i>>3))+(p?(p[0]==='w'?' white ':' black ')+NAMES[p[1]]:'')+(targets.has(i)?', can move here':''));
   });
+  const end=over&&live()&&!endSeen;
+  $('end').classList.toggle('show',!!end);
+  if(end){
+    $('endTitle').textContent=over==='mate'?'Checkmate':over==='Stalemate, draw'?'Stalemate':'Draw';
+    $('endText').textContent=over==='mate'?side(other(s.turn))+' wins':over==='Draw'?'Not enough pieces left to win':over==='Stalemate, draw'?'It’s a draw':over.replace('Draw by','By');
+  }
   const top=promo?`<span>Promote to</span><span class="row">${[...'qrbn'].map(t=>`<button class="p" data-promo="${t}" aria-label="${NAMES[t]}">${art(s.turn+t)}</button>`).join('')}</span>`
     :asking?'<span>Start again?</span><span class="row"><button data-yes>Yes</button><button data-no>No</button></span>'
     :`<span role="status">${status()}</span>`;
@@ -495,12 +513,20 @@ function moveSound(m,dropped){
   if(take)sound('clack',.75,wait,DEEP[p]);
   sound('place',.8,wait+(take?.075:0),DEEP[p]);
   if(p==='k'&&Math.abs(m.to-m.from)===2)sound('place',.7,wait+.15,DEEP.r);
+  return wait;
+}
+// Played after the move: a sharp double tap for check, a toppling king for mate, two soft knocks for a draw.
+function newsSound(wait){
+  const seq=(kind,list)=>list.forEach(([t,loud,pitch])=>sound(kind,loud,wait+t,pitch));
+  if(over==='mate')seq('place',[[.32,1,.62],[.56,.8,.7],[.72,.6,.76],[.83,.45,.82],[.91,.32,.88],[.97,.22,.94]]);
+  else if(over)seq('place',[[.35,.6,.8],[.6,.6,.7]]);
+  else if(inCheck(s))seq('clack',[[.2,.6,1.25],[.32,.75,1.5]]);
 }
 function tryMove(from,to,dropped){
   const ms=can.filter(m=>m.from===from&&m.to===to);
   if(!ms.length)return false;
   sel=-1;
-  if(ms[0].promo){promo={from,to};asking=null;sel=from}else{moveSound(ms[0],dropped);play(ms[0]);save()}
+  if(ms[0].promo){promo={from,to};asking=null;sel=from}else{const w=moveSound(ms[0],dropped);play(ms[0]);save();newsSound(w)}
   draw();return true;
 }
 const mine=i=>i>=0&&live()&&!over&&s.b[i][0]===s.turn;
@@ -554,10 +580,15 @@ board.addEventListener('click',e=>{if(e.detail===0){const i=[...board.children].
 board.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))view?.focus([...board.children].indexOf(e.target))});
 board.addEventListener('focusout',()=>view?.focus(-1));
 table.addEventListener('contextmenu',e=>e.preventDefault());
+for(const e of ['pointerdown','pointermove','pointerup'])$('end').addEventListener(e,x=>x.stopPropagation());
+$('end').addEventListener('click',e=>{
+  const d=e.target.dataset;
+  if('see' in d){endSeen=true;draw()}else if('new' in d)bar.querySelector('[data-new]').click();
+});
 bar.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
-  if(d.promo){const m={...promo,promo:d.promo};promo=null;sel=-1;moveSound(m);play(m);save()}
+  if(d.promo){const m={...promo,promo:d.promo};promo=null;sel=-1;const w=moveSound(m);play(m);save();newsSound(w)}
   else if(d.step||d.go){look(d.go?+d.go:cur+ +d.step);return}
   else if('live' in d){look(moves.length);return}
   else if('undo' in d){if(promo){promo=null;sel=-1}else{reset(moves.slice(0,-1));save();sound('place',.55,view?.ok()?.15:0)}}
