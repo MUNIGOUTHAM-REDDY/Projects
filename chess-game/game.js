@@ -76,7 +76,7 @@ function refresh(info = {}) {
   else if (G.result) t = endText(); else if (paused) t = 'Paused. Tap the board to go on.';
   else if (isCpu(live.side)) t = S.mode === 'watch' ? `${colour(live.side)} is thinking` : 'Computer is thinking'; else t = S.mode === 'pair' ? `${colour(live.side)} to move` : 'Your move';
   if (!studying && !back && !G.result && !paused && shown.check()) t = t === 'Your move' ? 'You are in check' : `${t}, in check`;
-  if ($('status').textContent !== t) $('status').textContent = t;
+  if ($('status').textContent !== t) $('status').textContent = t; $('status').classList.toggle('done', !!G.result);
   let name = ''; if (G.start === kit.START) { const p = kit.Position(); name = ''; for (let i = 0; i < Math.min(V, 40); i++) { p.make(G.moves[i]); name = book.name(p.key) || name; } } $('opening').textContent = name;
   /* buttons */
   const over = !!G.result, n = G.moves.length; for (const [id, v] of [['undo', S.mode !== 'watch' ], ['hint', !over && S.mode !== 'watch'], ['draw', !over && S.mode !== 'watch'], ['resign', !over && S.mode !== 'watch'], ['again', over], ['study', over]]) $(id).hidden = !v;
@@ -165,6 +165,7 @@ function resume() { if (!paused) return false; paused = false; tickAt = performa
 const canGrab = l => { if (!stage || !yours()) return -1; for (const s of l) { const p = live.bd[s]; if (p && (p & 8) === live.side) return picked >= 0 && s !== picked && l.some(q => legal.some(m => from(m) === picked && to(m) === q)) ? -1 : s; if (p) return -1; } return -1; };
 function tap(l) {
   sound.wake(); if (resume()) { refresh(); next(); } if (!yours()) { if (V < G.moves.length && !G.result) go(G.moves.length); return; } cursor = -1;
+  if (picked >= 0 && l[0] === picked) { picked = -1; stage.arrow([]); refresh(); return; } // a second tap puts it back, whatever square lies behind
   if (picked >= 0) { const t = l.find(s => legal.some(m => from(m) === picked && to(m) === s)); if (t != null) { attempt(picked, t); return; } }
   const s = l.find(q => live.bd[q] && (live.bd[q] & 8) === live.side); picked = s == null || s === picked ? -1 : s; stage.arrow([]); refresh();
 }
@@ -286,5 +287,5 @@ if (saved.G?.moves) { // pick up where the last visit left off, checking every m
 live = at(G.moves.length); V = G.moves.length; shown = at(V); legal = G.result ? [] : live.moves(); pause();
 stage.setSeat(S.mode === 'cpu' ? S.human : 0, true); stage.sync(shown.bd, [], { quick: true }); stage.clock.show(!!G.t); if (G.result?.tip != null) stage.tipKing(G.result.tip);
 prefs(); sheet(); refresh(); $('load').hidden = true; if (S.mode !== 'watch' || G.moves.length === 0) next(); else { paused = true; refresh(); }
-window.chess = { stage, kit, get game() { return G; }, begin, S, P };   // for tinkering in the console
+window.chess = { stage, kit, get game() { return G; }, begin, S, P, picked: () => picked };   // for tinkering in the console
 }

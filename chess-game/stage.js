@@ -156,7 +156,7 @@ Object.assign(controls, { enableDamping: true, dampingFactor: .09, minDistance: 
 const key = new THREE.DirectionalLight(0xfff1de, 2.7), rim = new THREE.DirectionalLight(0xdfe9ff, .7);
 key.position.set(-420, 760, 160); key.castShadow = true; key.shadow.mapSize.setScalar(opts.small ? 2048 : 4096);
 key.shadow.radius = opts.small ? 2 : 3.5; key.shadow.bias = -.0004; key.shadow.normalBias = .6;
-Object.assign(key.shadow.camera, { left: -470, right: 470, top: 430, bottom: -430, near: 200, far: 1500 });
+Object.assign(key.shadow.camera, { left: -470, right: 470, top: 500, bottom: -500, near: 200, far: 1500 });
 rim.position.set(500, 380, -500); scene.add(key, rim);
 
 const tableTone = { value: new THREE.Color() };
@@ -191,7 +191,7 @@ const clock = (() => {
   face.rotation.x = -a; face.position.set(0, 34.4, D / 2 - 12.6 + 1.9);
   const bar = new THREE.Group(), b = new THREE.Mesh(new THREE.CapsuleGeometry(4.6, W - 26, 6, 16).rotateZ(Math.PI / 2), new THREE.MeshPhysicalMaterial({ color: 0xcfd4da, roughness: .4, clearcoat: .3 }));
   b.scale.z = 1.5; bar.add(b); bar.position.set(0, H + 3.4, -9);
-  for (const m of [body, b]) m.castShadow = m.receiveShadow = true; g.add(body, face, bar); g.position.set(0, -THICK, -352); scene.add(g);
+  for (const m of [body, b]) m.castShadow = m.receiveShadow = true; g.add(body, face, bar); g.position.set(0, -THICK, -392); scene.add(g);
   const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', '-': 'g' };
   let last = '';
   function draw(l, r, run) {
@@ -220,8 +220,22 @@ function man(type, col, extra) {
   const o = { type, col, g, extra, sq: -1, slot: -1, ry: face + (Math.random() - .5) * .16, anim: null, tip: 0 }; g.rotation.y = o.ry; men.push(o); return o;
 }
 const spot = sq => new THREE.Vector3(((sq & 7) - 3.5) * SQ, 0, (3.5 - (sq >> 4)) * SQ);
-/* captured men stand to the right of the board, on the side of whoever took them */
-const tray = (col, i) => new THREE.Vector3(306 + (i / 5 | 0) * 43, -THICK, (col ? 1 : -1) * (28 + i % 5 * 42));
+/* Captured men stay with whoever took them, in the order they fell. On a wide
+   screen they line that player's right-hand side of the board, from their own
+   corner; on a narrow one they stand in a row along that player's edge. */
+const ROW = 318, SIDE = 300; let wideTable = false;
+function layTrays(quick) {
+  for (const col of [0, 8]) {
+    const side = col ? 1 : -1; let x = -272;
+    men.filter(o => o.col === col && o.slot >= 0).sort((a, b) => a.slot - b.slot).forEach((o, i) => {
+      o.slot = i; const w = FOOT[o.type]; x += w; const p = wideTable ? new THREE.Vector3(SIDE * side, -THICK, -x * side) : new THREE.Vector3(x * side, -THICK, ROW * side); x += w + 1.2;
+      if (quick) { o.anim = null; o.g.position.copy(p); o.g.visible = true; }
+      else if (o.fresh) sendTo(o, p, { lift: 125, dur: 620, delay: o.fresh - 1 });
+      else if ((o.anim ? o.anim.to : o.g.position).distanceTo(p) > .5) sendTo(o, p, { lift: 0, dur: 300 });
+      o.fresh = 0;
+    });
+  }
+}
 
 let dirty = 3, shadows = true;
 function sendTo(o, p, { dur = 420, lift = 7, delay = 0, done, hide } = {}) {
@@ -249,10 +263,10 @@ function sync(bd, moved = [], { quick, onland, dropped } = {}) {
       moves.push([o, was]);
     } else if (o.sq >= 0 || o.slot < 0) {
       if (o.extra) { if (o.sq >= 0) sendTo(o, new THREE.Vector3(560, -THICK, o.g.position.z), { lift: 120, dur: quick ? 0 : 520, hide: true }); else o.g.visible = false; o.sq = -1; continue; }
-      const used = new Set(men.filter(m => m.col === o.col && m.slot >= 0).map(m => m.slot)); let i = 0; while (used.has(i)) i++;
-      const from = o.sq; o.sq = -1; o.slot = i; const p = tray(o.col, i); if (quick) { o.anim = null; o.g.position.copy(p); o.g.visible = true; } else sendTo(o, p, { lift: 125, dur: 620, delay: from >= 0 && moved.length === 1 && dropped ? 0 : 60 }); k++;
+      const from = o.sq; o.sq = -1; o.slot = 100 + men.filter(m => m.slot >= 100).length; o.fresh = from >= 0 && moved.length === 1 && dropped ? 1 : 61; k++;
     }
   }
+  layTrays(quick);
   moves.forEach(([o, was], i) => {
     const p = spot(o.sq); p.x += (Math.random() - .5) * 2; p.z += (Math.random() - .5) * 2;
     if (quick) { o.anim = null; o.g.position.copy(p); o.g.visible = true; return; }
@@ -287,14 +301,25 @@ function arrow(list) {
 
 /* ── Camera ── */
 let seat = 0, view = 'seat', fly = null, clockOn = true;
+/* Move in until the board, both rows of captured men and the clock just fit. */
+/* the 3D clock is left out where it would only shrink the board (the times still show) */
+const clockVisible = () => clockOn && view !== 'top' && (wideTable || camera.aspect < 1);
+const probe = new THREE.PerspectiveCamera(30, 1, 40, 9000);
 function goal() {
-  const s = seat ? -1 : 1, r = camera.aspect, tall = r < 1.05, d = Math.max(1080, 372 / (.268 * r)), x = 26;
-  if (view === 'top') return [[0, 1240 * Math.max(1, .98 / r), s * 1], [0, 0, 0]];
-  if (tall) return [[0, 960 * Math.max(.72, .92 / r), s * 640 * Math.max(.72, .92 / r)], [0, 0, s * 8]];
-  return [[x, d * .72, s * d * .70], [x, 0, s * 20]];
+  const s = seat ? -1 : 1, r = camera.aspect, H = canvas.clientHeight || 1, top = view === 'top', roomy = wideTable;
+  const tilt = top ? .002 : !roomy && r >= 1 ? .58 : clamp(.3 + (r - .5) * .5, .3, .72), lo = -1 + (roomy ? 20 : 116) / H, hi = 1 - (roomy ? (r > 1.3 ? 16 : 100) : r < 1 ? 116 : 134) / H, wide = .985;
+  const pts = [[275, 0, 275], [275, 0, -275], [30, 78, -192]]; pts.push(...(roomy ? [[SIDE + 19, 0, 272], [SIDE + 19, 30, -262]] : [[272, 0, ROW + 20], [272, 60, -ROW]])); if (clockVisible()) pts.push(roomy ? [67, 34, -345] : [84, 48, -400]);
+  probe.aspect = r; probe.updateProjectionMatrix(); const v = new THREE.Vector3(); let z = 0, near = 500, far = 3300;
+  const place = d => { probe.position.set(0, d * Math.cos(tilt), s * (z + d * Math.sin(tilt))); probe.lookAt(0, 0, s * z); probe.updateMatrixWorld(); };
+  const span = () => { let x = 0, a = 9, b = -9; for (const [px, py, pz] of pts) { v.set(px, py, s * pz).project(probe); x = Math.max(x, Math.abs(v.x)); a = Math.min(a, v.y); b = Math.max(b, v.y); } return [x, a, b]; };
+  for (let i = 0; i < 22; i++) {
+    const d = (near + far) / 2; let q; for (let j = 0; j < 5; j++) { place(d); q = span(); z -= ((q[1] + q[2]) - (lo + hi)) / 2 * d * .268 / Math.cos(tilt); } place(d); q = span();
+    if (q[0] <= wide && q[2] - q[1] <= hi - lo) far = d; else near = d;
+  }
+  return [[0, far * Math.cos(tilt), s * (z + far * Math.sin(tilt))], [0, 0, s * z]];
 }
 function look(v = view, quick) {
-  view = v; clock.g.visible = clockOn && v !== 'top'; const [p, t] = goal(), P = new THREE.Vector3(...p), T = new THREE.Vector3(...t); clock.g.rotation.y = seat ? Math.PI : 0; clock.g.position.z = seat ? 352 : -352; shadows = true; dirty = 3;
+  view = v; clock.g.visible = clockVisible(); const [p, t] = goal(), P = new THREE.Vector3(...p), T = new THREE.Vector3(...t); clock.g.rotation.y = seat ? Math.PI : 0; { const z = wideTable ? 338 : 392; clock.g.position.z = seat ? z : -z; clock.g.scale.setScalar(wideTable ? .8 : 1); } shadows = true; dirty = 3;
   if (quick || calm.matches) { fly = null; camera.position.copy(P); controls.target.copy(T); controls.update(); return; }
   const a = new THREE.Spherical().setFromVector3(camera.position.clone().sub(controls.target)), b = new THREE.Spherical().setFromVector3(P.clone().sub(T));
   if (b.theta - a.theta > Math.PI) b.theta -= TAU; if (a.theta - b.theta > Math.PI + 1e-6) b.theta += TAU; fly = { t: performance.now(), a, b, c: controls.target.clone(), T };
@@ -331,7 +356,7 @@ canvas.addEventListener('pointerup', drop); canvas.addEventListener('pointercanc
 controls.addEventListener('change', () => { dirty = Math.max(dirty, 1); });
 
 /* ── Frame ── */
-function resize() { const r = canvas.parentElement.getBoundingClientRect(); if (!r.width || !r.height) return; renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); look(view, true); }
+function resize() { const r = canvas.parentElement.getBoundingClientRect(); if (!r.width || !r.height) return; renderer.setSize(r.width, r.height, false); camera.aspect = r.width / r.height; camera.updateProjectionMatrix(); const w = camera.aspect > 1.08; if (w !== wideTable) { wideTable = w; layTrays(true); } look(view, true); }
 new ResizeObserver(resize).observe(canvas.parentElement);
 function frame(now) {
   requestAnimationFrame(frame); now = performance.now(); let landed = null;
@@ -367,7 +392,7 @@ function portraits() {
 }
 for (const col of [0, 8]) for (const [t, n] of [[6, 1], [5, 1], [4, 2], [3, 2], [2, 2], [1, 8]]) for (let i = 0; i < n; i++) man(t, col);
 evening(false); resize(); requestAnimationFrame(frame);
-return { sync, mark, arrow, look, evening, tipKing, portraits, settled, clock: { draw(...a) { if (clock.draw(...a)) dirty = Math.max(dirty, 1); }, press: d => { clock.press(d); dirty = 2; }, show: v => { clockOn = v; clock.g.visible = v && view !== 'top'; shadows = true; dirty = 2; } },
+return { sync, mark, arrow, look, evening, tipKing, portraits, settled, clock: { draw(...a) { if (clock.draw(...a)) dirty = Math.max(dirty, 1); }, press: d => { clock.press(d); dirty = 2; }, show: v => { clockOn = v; clock.g.visible = clockVisible(); shadows = true; dirty = 2; } },
   coords: v => { coords.visible = v; dirty = 2; }, rosewood: v => { rosewood.value = v ? 1 : 0; dirty = 2; }, setSeat(s, quick) { seat = s; look(view, quick); }, zoom(k) { const v = camera.position.clone().sub(controls.target); v.setLength(clamp(v.length() * k, controls.minDistance, controls.maxDistance)); camera.position.copy(controls.target).add(v); dirty = 2; },
   screen(sq, h = 0) { const p = spot(sq).setY(h).project(camera), r = canvas.getBoundingClientRect(); return [r.left + (p.x + 1) / 2 * r.width, r.top + (1 - p.y) / 2 * r.height]; }, get seat() { return seat; }, get view() { return view; }, men, scene, camera, controls };
 }
