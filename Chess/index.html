@@ -4,42 +4,43 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>Two-player chess</title>
-<meta name="claude:search" content="Traditional chess for two people sharing one phone or tablet laid flat between them. The board stays fixed, and each side's pieces face the player who owns them. Tap a piece to see where it can go, then tap or drag to move; full standard rules including check, castling, en passant and promotion. Undo takes back a move, and a move list lets you step back through the game. Glossy 3D wooden board and carved 3D pieces, in the manner of Chess Titans. Pass and play, over the board, chessboard.">
+<meta name="claude:search" content="Traditional chess for two people sharing one phone, tablet or computer. Tap a piece to see where it can go, then tap or drag to move; full standard rules including check, castling, en passant and promotion. Undo, a move list to step back through the game, and a button to turn the board for the other player. A tilted 3D walnut board with standing wooden pieces, like the chess games that come with desktop computers. Pass and play, chessboard.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
-body{background:#3a2418;color:#f7ead2;font:18px/1.2 Georgia,"Times New Roman",serif;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#table{--w:min(100vw,calc(100vh - 216px));--w:min(100vw,calc(100dvh - 216px));width:var(--w);height:var(--w);flex:none;position:relative;padding:calc(var(--w)*.4/8.8)}
+body{background:#2a2c30 radial-gradient(ellipse at 50% 42%,#777b82,#44474d 55%,#1e2023);color:#fff;font:17px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+#table{flex:1;min-height:0;width:100%;position:relative;container-type:size;display:grid;place-items:center;touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #table canvas{position:absolute;inset:0;width:100%;height:100%;display:none}
 .three canvas{display:block!important}
-.three #board button{background:none!important}
-.three #board svg{visibility:hidden}
-#board{position:relative;width:100%;height:100%;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);touch-action:none}
-#board button{all:unset;display:block;cursor:pointer;background:#f0d9b5;-webkit-tap-highlight-color:transparent}
-#board button.d{background:#b58863}
-#board button.was{background:#d8bd6a}
-#board button.on{background:#d9b445}
-#board button.go{background-image:radial-gradient(#2f8f3a 21%,#0000 22%)}
-#board button.take{box-shadow:inset 0 0 0 4px #d5281e}
-.three #board button.take{box-shadow:none}
-#board button:focus-visible{outline:3px solid #1d5c8f;outline-offset:-3px}
+#board{width:min(100cqw,100cqh);height:min(100cqw,100cqh);display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr)}
+.three #board{opacity:0;pointer-events:none}
+.turned #board,.turned #board svg{transform:rotate(180deg)}
+#board button{all:unset;display:block;background:#d6c7a8}
+#board button.d{background:#75492f}
+#board button.was{background:#c9a94e}
+#board button.on{background:#e8c13f}
+#board button.go{background-image:radial-gradient(#2fa042 21%,#0000 22%)}
+#board button.take{box-shadow:inset 0 0 0 4px #e02a1f}
+#board button:focus-visible{outline:3px solid #3d9bff;outline-offset:-3px}
 svg{display:block;width:100%;height:100%;pointer-events:none}
-.b svg{transform:rotate(180deg)}
-.bar{width:min(100vw,calc(100vh - 216px));min-width:min(100vw,360px);height:108px;flex:none;padding:6px 16px;display:grid;grid-template-rows:48px 44px;gap:4px}
-.top,.log{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#bar{width:min(100%,560px);flex:none;padding:4px 12px max(12px,env(safe-area-inset-bottom,0px));display:grid;gap:8px}
+.top{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:600}
+.log,.act{display:flex;align-items:center;gap:8px}
+.act button{flex:1 1 auto}
 .log ol{flex:1;display:flex;align-items:center;gap:2px;margin:0;padding:0;list-style:none;overflow-x:auto;scrollbar-width:none;position:relative}
-.log li{flex:none;display:flex;align-items:center;color:#c9ac8a}
-.bar .log button{border:0;padding:0 7px;color:#f7ead2}
-.bar .log [data-step]{border:1px solid #a98a6b;width:44px;padding:0;font-size:24px}
-.bar .log [aria-current]{background:#d9b445;color:#2a180e}
-.bar button:disabled{opacity:.35;cursor:default}
-#bar-b{transform:rotate(180deg)}
-.bar button{font:16px/1 Georgia,serif;color:inherit;background:none;border:1px solid #a98a6b;border-radius:4px;min-height:44px;padding:0 12px;cursor:pointer;white-space:nowrap}
-.bar button:focus-visible{outline:3px solid #d9b445}
-.bar .p{width:48px;height:48px;padding:1px;background:#b58863}
+.log li{flex:none;display:flex;align-items:center;color:#c3c6cb}
+#bar button{font:inherit;font-size:16px;font-weight:500;color:#fff;background:#0005;border:1px solid #fff5;border-radius:8px;min-height:44px;padding:0 10px;cursor:pointer;white-space:nowrap;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#bar button:active{background:#fff3}
+#bar button:focus-visible{outline:3px solid #3d9bff}
+#bar button:disabled{opacity:.4;cursor:default}
+#bar .log li button{border:0;background:none;padding:0 8px}
+#bar .log [data-step]{width:52px;font-size:24px}
+#bar .log [aria-current]{background:#e8c13f;color:#1e1a10}
+#bar .p{width:48px;height:48px;padding:1px;background:#a98a6b}
 .row{display:flex;gap:8px}
 #ghost{position:fixed;pointer-events:none;z-index:2;display:none}
+@media(orientation:landscape) and (max-height:520px){body{flex-direction:row}#table{height:100%}#bar{width:310px;padding-top:12px}#bar .act button{padding:0 8px;font-size:15px}.top{flex-wrap:wrap}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
@@ -59,9 +60,8 @@ svg{display:block;width:100%;height:100%;pointer-events:none}
 <g id="br" stroke-linecap="round" stroke-linejoin="round" transform="translate(9.000000, 8.000000)"><polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="0 26 22 26 22 23.4 0 23.4" /><polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="2.85185185 19.9333333 4.07407407 17.7666667 17.9259259 17.7666667 19.1481481 19.9333333" /><polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="2.44444444 23.4 2.44444444 19.9333333 19.5555556 19.9333333 19.5555556 23.4" /><polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="4.07407407 17.7666667 4.07407407 6.5 17.9259259 6.5 17.9259259 17.7666667" /><polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="4.07407407 6.5 1.62962963 4.33333333 20.3703704 4.33333333 17.9259259 6.5" /><polygon stroke="#000000" stroke-width="1.5" fill="#000000" points="1.62962963 4.33333333 1.62962963 0 4.88888889 0 4.88888889 1.73333333 8.96296296 1.73333333 8.96296296 0 13.037037 0 13.037037 1.73333333 17.1111111 1.73333333 17.1111111 0 20.3703704 0 20.3703704 4.33333333" /><polyline stroke="#FFFFFF" points="2.44444444 22.9666667 19.5555556 22.9666667 19.5555556 22.9666667" /><line x1="3.25925926" y1="19.5" x2="18.7407407" y2="19.5" stroke="#FFFFFF" /><line x1="4.07407407" y1="17.7666667" x2="17.9259259" y2="17.7666667" stroke="#FFFFFF" /><line x1="4.07407407" y1="6.5" x2="17.9259259" y2="6.5" stroke="#FFFFFF" /><line x1="1.62962963" y1="4.33333333" x2="20.3703704" y2="4.33333333" stroke="#FFFFFF" /></g>
 <g id="bp" transform="translate(10.000000, 8.000000)" fill="#000000" stroke="#000000" stroke-linecap="round" stroke-width="1.5"><path d="M10,0 C8.15833333,0 6.66666667,1.50129032 6.66666667,3.35483871 C6.66666667,4.10129032 6.90833333,4.78903226 7.31666667,5.35096774 C5.69166667,6.29032258 4.58333333,8.04322581 4.58333333,10.0645161 C4.58333333,11.7670968 5.36666667,13.2851613 6.59166667,14.2832258 C4.09166667,15.1722581 0.416666667,18.9380645 0.416666667,25.5806452 L19.5833333,25.5806452 C19.5833333,18.9380645 15.9083333,15.1722581 13.4083333,14.2832258 C14.6333333,13.2851613 15.4166667,11.7670968 15.4166667,10.0645161 C15.4166667,8.04322581 14.3083333,6.29032258 12.6833333,5.35096774 C13.0916667,4.78903226 13.3333333,4.10129032 13.3333333,3.35483871 C13.3333333,1.50129032 11.8416667,0 10,0 Z" /></g>
 </defs></svg>
-<div class="bar" id="bar-b"></div>
 <div id="table"><div id="board"></div></div>
-<div class="bar" id="bar-w"></div>
+<div id="bar"></div>
 <div id="ghost"></div>
 <script>
 // Rules. Squares run 0 (a8) to 63 (h1); pieces are 'wp', 'bk' and so on.
@@ -143,132 +143,139 @@ function notate(s,m){
 }
 </script>
 <script>
-// 3D view. Seen from straight above, so the board is the same from both ends; every
-// piece leans away from its owner, who therefore sees it standing up in front of them.
-function makeView(T,RoomEnvironment,host){
-  const EDGE=.4,SPAN=8+EDGE*2,LEAN=.79,DEPTH=.6,RISE=.6;
+// 3D view: a wooden board seen from the player's chair, with standing pieces.
+function makeView(T,RoomEnvironment,{mergeGeometries,mergeVertices},host){
   const gl=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
-  gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap;
-  gl.toneMapping=T.NeutralToneMapping;gl.toneMappingExposure=1;
-  const scene=new T.Scene(),cam=new T.OrthographicCamera(-SPAN/2,SPAN/2,SPAN/2,-SPAN/2,1,40);
-  cam.position.y=20;cam.up.set(0,0,-1);cam.lookAt(0,0,0);
-  const pm=new T.PMREMGenerator(gl);const envMap=pm.fromScene(new RoomEnvironment(),.03).texture;
-  const sun=new T.DirectionalLight('#fff1dc',2.5);sun.position.set(-9,10,0);sun.castShadow=true;
-  sun.shadow.mapSize.set(2048,2048);sun.shadow.radius=5;sun.shadow.bias=-.0006;sun.shadow.normalBias=.02;
-  Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:1,far:30});scene.add(sun);
+  gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap;gl.shadowMap.autoUpdate=false;
+  gl.toneMapping=T.NeutralToneMapping;
+  const scene=new T.Scene(),world=new T.Group(),cam=new T.PerspectiveCamera(22,1,1,120);scene.add(world);
+  const pm=new T.PMREMGenerator(gl),envMap=pm.fromScene(new RoomEnvironment(),.04).texture;pm.dispose();
+  const sun=new T.DirectionalLight('#fff4e6',2.5);sun.position.set(-7,11,-2.5);sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;sun.shadow.normalBias=.02;
+  Object.assign(sun.shadow.camera,{left:-6.5,right:6.5,top:6.5,bottom:-6.5,near:1,far:28});
+  scene.add(sun,new T.HemisphereLight('#ffffff','#6b5a4c',.35));
 
-  // Wood is painted once onto a canvas.
-  let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  // Wood grain, painted once.
+  let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
   function wood(g,x,y,w,h,base,dark,across){
     g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillStyle=base;g.fillRect(x,y,w,h);
     if(across){g.translate(x,y+h);g.rotate(-Math.PI/2);[w,h]=[h,w]}else g.translate(x,y);
-    g.strokeStyle=dark;const bow=(rnd()-.5)*h*.3,p=rnd()*6;
-    for(let k=-h*.3;k<h*1.3;k+=2+rnd()*7){
-      g.globalAlpha=.05+rnd()*.2;g.lineWidth=.6+rnd()*2.4;g.beginPath();
-      for(let q=0;q<=12;q++){const u=q/12;g.lineTo(u*w,k+Math.sin(u*3+p)*bow+Math.sin(u*9+p)*2)}
+    g.strokeStyle=dark;const p=rnd()*6,bow=(rnd()-.5)*h*.1;
+    for(let k=-6;k<h+6;k+=1.5+rnd()*5){
+      g.globalAlpha=.06+rnd()*.22;g.lineWidth=.6+rnd()*2.6;g.beginPath();
+      const a=rnd()*w*.5,b=rnd()<.4?a+w*(.2+rnd()*.4):w;
+      for(let q=0;q<=10;q++){const u=(rnd()<2&&b<w?a+(b-a)*q/10:w*q/10)/w;g.lineTo(u*w,k+Math.sin(u*3+p)*bow+Math.sin(u*8+p)*1.2)}
       g.stroke();
     }
     g.restore();
   }
-  const texture=c=>{const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=gl.capabilities.getMaxAnisotropy();return t};
-  const sheet=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
-  const top=sheet(2048,2048),g=top.getContext('2d');
-  for(let i=0;i<64;i++){const d=((i>>3)+i)%2;wood(g,(i&7)*256,(i>>3)*256,256,256,d?'#7a4526':'#e6c593',d?'#3a1a0b':'#a8743c',false)}
-  const gloss={envMap,envMapIntensity:.22,roughness:.45,clearcoat:.25,clearcoatRoughness:.3};
-  const field=new T.Mesh(new T.PlaneGeometry(8,8),new T.MeshPhysicalMaterial({map:texture(top),...gloss}));
-  field.rotation.x=-Math.PI/2;field.receiveShadow=true;scene.add(field);
-  const rail=sheet(2048,128);wood(rail.getContext('2d'),0,0,2048,128,'#4f2814','#1d0b04',false);
-  const railMat=new T.MeshPhysicalMaterial({map:texture(rail),...gloss});
-  for(let k=0;k<4;k++){ // four mitred, rounded rails
-    const a=4,b=4+EDGE,rows=[[a,0],[a+.03,.09],[a+.1,.14],[b-.12,.14],[b-.03,.08],[b,-.1]],pos=[],uv=[],ix=[];
-    rows.forEach(([d,y],r)=>{pos.push(-d,y,d,d,y,d);uv.push(0,r/5,1,r/5);if(r)ix.push(2*r-2,2*r-1,2*r,2*r-1,2*r+1,2*r)});
-    const q=new T.BufferGeometry();q.setAttribute('position',new T.Float32BufferAttribute(pos,3));q.setAttribute('uv',new T.Float32BufferAttribute(uv,2));q.setIndex(ix);q.computeVertexNormals();
-    const m=new T.Mesh(q,railMat);railMat.side=T.DoubleSide;m.rotation.y=k*Math.PI/2;scene.add(m);
-  }
-
-  // Pieces: turned profiles as [radius, height], with extra parts on top.
-  const FOOT=[[0,0],[.33,0],[.355,.02],[.355,.075],[.335,.1],[.3,.115],[.3,.13],[.315,.155],[.3,.185],[.25,.215]];
-  const turn=(pts,fine)=>{
-    let v=pts.map(p=>new T.Vector2(...p));
-    if(fine)v=new T.SplineCurve(v).getPoints(90);
-    return new T.LatheGeometry(v,64,Math.PI);
-  };
-  const waist=(r0,y0,r1,y1)=>Array.from({length:12},(_,i)=>{const u=(i+1)/12;return [r1+(r0-r1)*(1-u)**2.4,y0+(y1-y0)*u]});
-  const collar=(r,y)=>[[r*.72,y],[r,y+.02],[r,y+.045],[r*.72,y+.065],[r*.8,y+.08],[r*.8,y+.095],[r*.6,y+.11]];
-  const ball=(r,x,y,z)=>new T.SphereGeometry(r,32,24).translate(x,y,z);
-  const box=(w,h,d,y)=>new T.BoxGeometry(w,h,d).translate(0,y,0);
-  function mitre(){
-    const q=turn([[.09,.76],[.145,.8],[.17,.87],[.155,.95],[.105,1.03],[.045,1.08],[0,1.09]],true),a=q.attributes.position;
-    for(let i=0;i<a.count;i++){ // the bishop's slanted cut
-      const x=a.getX(i),y=a.getY(i),z=a.getZ(i),d=Math.abs((y-.94)*.75-(x-.06)*.66);
-      if(x>-.02&&y>.84&&d<.022){a.setX(i,x*.62);a.setZ(i,z*.62)}
+  const paint=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(8,gl.capabilities.getMaxAnisotropy());return t};
+  const satin={envMap,envMapIntensity:.3,roughness:.5};
+  const field=new T.Mesh(new T.PlaneGeometry(8,8).rotateX(-Math.PI/2),new T.MeshStandardMaterial({...satin,map:paint(2048,2048,g=>{
+    for(let i=0;i<64;i++){const d=((i>>3)+i)%2;wood(g,(i&7)*256,(i>>3)*256,256,256,d?'#6a4836':'#d2c6ae',d?'#33211a':'#94835f',!d)}
+  })}));
+  field.receiveShadow=true;world.add(field);
+  const railMat=new T.MeshStandardMaterial({...satin,side:T.DoubleSide,map:paint(2048,256,g=>wood(g,0,0,2048,256,'#875e48','#452b1e',false))});
+  const inlay=new T.MeshStandardMaterial({...satin,color:'#17100c'});
+  function frame(edge){
+    const all=new T.Group(),a=4.09,b=4+edge,rows=[[a,.03],[b-.04,.03],[b,-.01],[b,-.36]];
+    for(let k=0;k<4;k++){
+      const pos=[],uv=[],ix=[];
+      rows.slice(1).forEach((R,r)=>{const o=pos.length/3;for(const [d,y] of [rows[r],R]){pos.push(-d,y,d,d,y,d);const v=(d-a+(y<0?-y:0))/(edge+.36);uv.push(.5-d/10.5,v,.5+d/10.5,v)}ix.push(o,o+2,o+1,o+1,o+2,o+3)});
+      const q=new T.BufferGeometry();q.setAttribute('position',new T.Float32BufferAttribute(pos,3));q.setAttribute('uv',new T.Float32BufferAttribute(uv,2));q.setIndex(ix);q.computeVertexNormals();
+      const m=new T.Mesh(q,railMat);m.rotation.y=k*Math.PI/2;m.receiveShadow=true;all.add(m);
+      const line=new T.Mesh(new T.BoxGeometry(8.18,.04,.09).translate(0,-.005,4.045),inlay);line.rotation.y=k*Math.PI/2;line.receiveShadow=true;all.add(line);
     }
-    q.computeVertexNormals();return q;
+    world.add(all);return all;
   }
-  function horse(){
-    const s=new T.Shape();s.moveTo(-.2,.2);
-    s.bezierCurveTo(-.2,.34,-.06,.42,-.03,.56);s.bezierCurveTo(-.09,.55,-.13,.53,-.17,.49);
-    s.bezierCurveTo(-.21,.45,-.27,.45,-.3,.5);s.bezierCurveTo(-.33,.55,-.31,.59,-.27,.65);
-    s.bezierCurveTo(-.22,.73,-.19,.82,-.11,.87);s.lineTo(-.09,.98);s.lineTo(-.02,.9);
-    s.bezierCurveTo(.12,.89,.22,.77,.24,.6);s.bezierCurveTo(.26,.44,.2,.34,.22,.2);s.closePath();
-    const q=new T.ExtrudeGeometry(s,{depth:.1,bevelEnabled:true,bevelThickness:.075,bevelSize:.05,bevelOffset:-.045,bevelSegments:10,curveSegments:28}).translate(0,0,-.05),a=q.attributes.position;
-    for(let i=0;i<a.count;i++)a.setZ(i,a.getZ(i)*(1.25-.65*Math.max(0,a.getY(i)-.2)-.5*Math.max(0,-a.getX(i)-.05)));
-    q.computeVertexNormals();
-    const extra=[-1,1].map(k=>ball(.022,-.13,.735,.098*k));
-    for(let i=0;i<6;i++){const u=i/5;extra.push(new T.SphereGeometry(.05,20,14).scale(1,.62,1.5).rotateZ(-.9+u*1.1).translate(.09+.135*Math.sin(u*2.1),.87-u*.42,0))}
-    return [q,...extra].map(x=>x.rotateY(-.3));
-  }
-  const crown=(n,r,y,w,h)=>Array.from({length:n},(_,i)=>{
-    const s=new T.Shape(),t=Math.PI*2/n*w;s.absarc(0,0,r,0,t,false);s.absarc(0,0,r-.075,t,0,true);
-    return new T.ExtrudeGeometry(s,{depth:h,bevelEnabled:true,bevelSize:.006,bevelThickness:.006,bevelSegments:2,curveSegments:10}).rotateX(-Math.PI/2).rotateY(i*Math.PI*2/n).translate(0,y,0);
+  const slim=frame(.36),wide=frame(.95);
+
+  // Pieces: turned profiles as [radius, height] with extra parts, merged to one mesh each.
+  const lathe=(pts,smooth)=>{let v=pts.map(p=>new T.Vector2(...p));if(smooth)v=new T.SplineCurve(v).getPoints(smooth);return new T.LatheGeometry(v,48,Math.PI)};
+  const foot=(r,h=.27)=>[[0,0],[r-.03,0],[r,.025],[r,.07],[r-.02,.095],[r-.035,.1],[r-.03,.115],[r-.015,.145],[r-.02,.18],[r-.05,.215],[r-.085,.24],[r-.085,h-.015],[r-.1,h]];
+  const waist=(r0,y0,r1,y1,pow=2)=>Array.from({length:14},(_,i)=>{const u=(i+1)/14;return [r1+(r0-r1)*(1-u)**pow,y0+(y1-y0)*u]});
+  const ring=(r,y,h=.05)=>[[r-.03,y],[r-.008,y+h*.15],[r,y+h*.5],[r-.008,y+h*.85],[r-.03,y+h]];
+  const ball=(r,x,y,z)=>new T.SphereGeometry(r,28,20).translate(x,y,z);
+  const edit=(q,f)=>{const a=q.attributes.position,v=new T.Vector3();for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i);f(v);a.setXYZ(i,v.x,v.y,v.z)}q.computeVertexNormals();return q};
+  const mitre=()=>edit(lathe([[.08,.8],[.135,.83],[.175,.9],[.18,.97],[.155,1.05],[.1,1.11],[.045,1.14],[0,1.145]],80),v=>{
+    const d=Math.abs((v.y-1)*.82-(v.z+.02)*.5);if(v.z<.13&&v.z>-.2&&d<.016&&v.y>.88){v.x*=.8;v.z*=.8}
   });
-  const PARTS={
-    p:[turn([...FOOT,...waist(.25,.215,.095,.5),...collar(.185,.5)]),ball(.155,0,.69,0)],
-    r:[turn([...FOOT,...waist(.25,.215,.17,.6),[.2,.62],[.245,.65],[.25,.67],[.25,.75],[.24,.755],[.17,.755],[.165,.7],[0,.7]]),...crown(6,.25,.75,.66,.09)],
-    n:[turn([...FOOT,[.24,.24],[0,.25]]),...horse()],
-    b:[turn([...FOOT,...waist(.25,.215,.095,.65),...collar(.19,.65),[0,.77]]),mitre(),ball(.042,0,1.115,0)],
-    q:[turn([...FOOT,...waist(.26,.215,.105,.76),...collar(.215,.76),[.13,.9],[.165,1],[.215,1.09],[.2,1.1],[.16,1.075],[.1,1.11],[0,1.14]]),ball(.05,0,1.17,0),...Array.from({length:9},(_,i)=>ball(.034,Math.sin(i*Math.PI/4.5)*.2,1.105,Math.cos(i*Math.PI/4.5)*.2))],
-    k:[turn([...FOOT,...waist(.265,.215,.115,.82),...collar(.225,.82),[.135,.96],[.165,1.06],[.195,1.13],[.185,1.15],[.13,1.18],[.06,1.21],[0,1.215]]),box(.06,.2,.05,1.29),box(.165,.058,.05,1.31)]
-  };
-  // Heads are a little oversized so they read from above.
-  for(const t of 'prbqk')for(const q of PARTS[t]){
-    const a=q.attributes.position;
-    for(let i=0;i<a.count;i++){const k=1+.2*T.MathUtils.smoothstep(a.getY(i),.35,.6);a.setX(i,a.getX(i)*k);a.setZ(i,a.getZ(i)*k)}
+  function horse(){
+    const s=new T.Shape();s.moveTo(-.17,.24);
+    s.bezierCurveTo(-.2,.4,-.04,.5,-.01,.68);s.bezierCurveTo(-.07,.67,-.12,.65,-.16,.61);
+    s.bezierCurveTo(-.2,.56,-.27,.56,-.3,.62);s.bezierCurveTo(-.33,.68,-.3,.72,-.26,.79);
+    s.bezierCurveTo(-.21,.9,-.18,1,-.1,1.05);s.lineTo(-.09,1.17);s.lineTo(-.01,1.08);
+    s.bezierCurveTo(.13,1.05,.22,.9,.24,.7);s.bezierCurveTo(.25,.5,.2,.38,.2,.24);s.closePath();
+    let q=new T.ExtrudeGeometry(s,{depth:.1,bevelEnabled:true,bevelThickness:.08,bevelSize:.06,bevelOffset:-.05,bevelSegments:7,curveSegments:16}).translate(0,0,-.05);
+    q.deleteAttribute('uv');q.deleteAttribute('normal');
+    q=edit(mergeVertices(q,.0005),v=>{v.z*=1.45-.75*T.MathUtils.smoothstep(v.y,.3,.95)-.4*Math.max(0,-v.x-.05)});
+    const parts=[q,ball(.024,-.13,.87,.075),ball(.024,-.13,.87,-.075)];
+    for(let i=0;i<7;i++){const u=i/6;parts.push(new T.SphereGeometry(.055,14,10).scale(1,.62,.95).rotateZ(-.9+u*1.1).translate(.07+.155*Math.sin(u*2),1.06-u*.52,0))}
+    return parts.map(x=>x.rotateY(-1.12)); // looks at the far side, turned a little to show its profile
   }
-  const skin={
-    w:new T.MeshPhysicalMaterial({envMap,envMapIntensity:.42,color:'#ecd2a0',roughness:.38,clearcoat:.5,clearcoatRoughness:.2}),
-    b:new T.MeshPhysicalMaterial({envMap,envMapIntensity:.75,color:'#2b1a14',roughness:.35,clearcoat:.7,clearcoatRoughness:.2})
+  const PARTS={
+    p:()=>[lathe([...foot(.3),...waist(.2,.27,.095,.5),...ring(.165,.5,.055),[.1,.56],[.09,.58]]),ball(.168,0,.71,0)],
+    r:()=>[lathe([...foot(.34),...waist(.24,.27,.145,.66),...ring(.18,.66),[.15,.72],[.165,.76],[.215,.79],[.22,.8],[.22,.9],[.215,.905],[.17,.905],[.165,.9],[.165,.83],[0,.82]]),
+      ...Array.from({length:4},(_,i)=>{const s=new T.Shape(),t=Math.PI/2-.2;s.absarc(0,0,.22,0,t,false);s.absarc(0,0,.165,t,0,true);return new T.ExtrudeGeometry(s,{depth:.05,bevelEnabled:false,curveSegments:14}).rotateX(-Math.PI/2).rotateY(i*Math.PI/2+.1).translate(0,.9,0)})],
+    n:()=>[lathe([...foot(.36),[.25,.29],[0,.31]]),...horse()],
+    b:()=>[lathe([...foot(.34),...waist(.24,.27,.1,.68),...ring(.175,.68),...ring(.145,.74,.04),[.09,.79],[.08,.82]]),mitre(),ball(.05,0,1.18,0)],
+    q:()=>[lathe([...foot(.39,.29),...waist(.29,.29,.12,.84),...ring(.205,.84),...ring(.17,.9,.045),...ring(.15,.955,.04),[.12,1]]),
+      edit(lathe([[.12,.99],[.13,1.03],[.165,1.1],[.225,1.19],[.235,1.205],[.225,1.212],[.18,1.2],[.15,1.215],[.1,1.26],[.045,1.285],[0,1.29]]),v=>{const k=T.MathUtils.smoothstep(v.y,1.06,1.19)*T.MathUtils.smoothstep(Math.hypot(v.x,v.z),.14,.21)*Math.cos(8*Math.atan2(v.z,v.x));v.x*=1+.075*k;v.z*=1+.075*k;v.y+=.02*k}),ball(.058,0,1.325,0)],
+    k:()=>[lathe([...foot(.39,.29),...waist(.29,.29,.125,.94),...ring(.21,.94),...ring(.175,1,.045),...ring(.155,1.055,.04),[.125,1.1],[.135,1.13],[.175,1.22],[.23,1.3],[.24,1.315],[.23,1.33],[.17,1.36],[.09,1.4],[.055,1.43],[.055,1.45]]),ball(.082,0,1.51,0)]
   };
-  const lean=new T.Matrix4().set(1,0,0,0, 0,RISE,0,.005, 0,-LEAN,DEPTH,.2, 0,0,0,1);
+  const shape={};
+  for(const t in PARTS)shape[t]=mergeGeometries(PARTS[t]().map(q=>{q.deleteAttribute('uv');return q.index?q:mergeVertices(q)}));
+  const skin={
+    w:new T.MeshPhysicalMaterial({envMap,envMapIntensity:.42,color:'#eaddc6',roughness:.42,clearcoat:.35,clearcoatRoughness:.3}),
+    b:new T.MeshPhysicalMaterial({envMap,envMapIntensity:.95,color:'#4a2f27',roughness:.36,clearcoat:.6,clearcoatRoughness:.25})
+  };
   function build(p){
-    const o=new T.Group(),body=new T.Group();body.matrixAutoUpdate=false;body.matrix.copy(lean);
-    for(const q of PARTS[p[1]]){const m=new T.Mesh(q,skin[p[0]]);m.castShadow=m.receiveShadow=true;body.add(m)}
+    const o=new T.Mesh(shape[p[1]],skin[p[0]]);o.castShadow=o.receiveShadow=true;
     if(p[0]==='b')o.rotation.y=Math.PI;
-    o.add(body);scene.add(o);return {p,o,goal:new T.Vector3()};
+    world.add(o);return {p,o,goal:new T.Vector3()};
   }
 
-  // Marks: chosen square, dots for open squares, rings for captures.
-  const flat=(q,color,opacity,y,over)=>{const m=new T.Mesh(q.rotateX(-Math.PI/2),new T.MeshBasicMaterial({color,opacity,transparent:true,depthWrite:false,depthTest:!over,toneMapped:false}));m.position.y=y;m.visible=false;m.renderOrder=over?2:1;scene.add(m);return m};
-  const chosen=flat(new T.PlaneGeometry(1,1),'#ffd23c',.6,.004);
-  const trail=[0,1].map(()=>flat(new T.PlaneGeometry(1,1),'#ffd23c',.34,.003));
+  // Marks: last move, chosen square, keyboard square, dots for open squares, rings for captures.
+  const flat=(q,color,opacity,y,over)=>{const m=new T.Mesh(q.rotateX(-Math.PI/2),new T.MeshBasicMaterial({color,opacity,transparent:true,depthWrite:false,depthTest:!over,toneMapped:false}));m.position.y=y;m.visible=false;m.renderOrder=over?2:1;world.add(m);return m};
+  const tile=()=>new T.PlaneGeometry(1,1);
+  const trail=[0,1].map(()=>flat(tile(),'#ffd23c',.36,.006)),chosen=flat(tile(),'#ffd23c',.6,.008),spot=flat(new T.RingGeometry(.62,.7,4,1,Math.PI/4),'#3d9bff',1,.012,true);
   const dots=[],rings=[];
-  for(let i=0;i<28;i++)dots.push(flat(new T.CircleGeometry(.15,40),'#2f8f3a',.88,.006,true));
-  for(let i=0;i<8;i++)rings.push(flat(new T.RingGeometry(.4,.49,56),'#d5281e',.95,.006,true));
+  for(let i=0;i<28;i++)dots.push(flat(new T.CircleGeometry(.16,32),'#2fa042',.9,.01,true));
+  for(let i=0;i<8;i++)rings.push(flat(new T.RingGeometry(.4,.495,48),'#e02a1f',1,.01));
   const put=(o,i)=>{o.position.x=(i&7)-3.5;o.position.z=(i>>3)-3.5;o.visible=true};
 
   const calm=matchMedia('(prefers-reduced-motion:reduce)');
-  let on=[],held=null,frame=0,last=0,first=true;
+  let on=[],held=null,raf=0,last=0,facing=0,first=true;
+  // Move the camera back until the board and the far pieces just fit, then centre them.
+  const v=new T.Vector3();
+  function fit(){
+    const tall=cam.aspect<1.1,thin=tall||host.clientHeight<520,up=(tall?67:57)*Math.PI/180,b=4+(thin?.36:.95),pts=[];
+    slim.visible=thin;wide.visible=!thin;
+    for(const x of [-b,b])for(const z of [-b,b])pts.push([x,-.36,z],[x,0,z]);
+    for(const x of [-3.7,3.7])for(const z of [-3.6,3.6])pts.push([x,1.5,z]);
+    let lo=12,hi=110,y=0;const turn=world.rotation.y;
+    const probe=d=>{
+      cam.position.set(0,Math.sin(up)*d,Math.cos(up)*d);cam.lookAt(0,0,0);cam.updateMatrixWorld();cam.updateProjectionMatrix();
+      let x=0,t=-9,u=9;for(const p of pts){v.set(...p).applyAxisAngle(T.Object3D.DEFAULT_UP,turn).project(cam);x=Math.max(x,Math.abs(v.x));t=Math.max(t,v.y);u=Math.min(u,v.y)}
+      y=(t+u)/2;return x<.985&&t-u<1.95;
+    };
+    for(let k=0;k<18;k++){const m=(lo+hi)/2;if(probe(m))hi=m;else lo=m}
+    probe(hi);cam.projectionMatrix.elements[9]+=y;cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+  }
   function tick(t){
-    frame=0;const dt=Math.min(.05,(t-last)/1000||.016);last=t;let busy=false;
+    raf=0;const dt=Math.min(.05,(t-last)/1000||.016);last=t;let busy=false;
+    const gap=facing-world.rotation.y;
+    if(gap){if(Math.abs(gap)<.004||calm.matches)world.rotation.y=facing;else{world.rotation.y+=gap*(1-Math.exp(-7*dt));busy=true}fit()}
     for(const x of on)if(x&&x!==held){
       const o=x.o.position,dx=x.goal.x-o.x,dz=x.goal.z-o.z,d=Math.hypot(dx,dz);
       if(d<.004||calm.matches)o.copy(x.goal);
-      else{const k=1-Math.exp(-13*dt);o.x+=dx*k;o.z+=dz*k;o.y=Math.min(.7,d*(1-k)*.8);busy=true}
+      else{const k=1-Math.exp(-13*dt);o.x+=dx*k;o.z+=dz*k;o.y=Math.min(.9,d*(1-k)*.8);busy=true}
     }
-    gl.render(scene,cam);if(busy)wake();
+    gl.shadowMap.needsUpdate=true;gl.render(scene,cam);if(busy)wake();
   }
-  const wake=()=>{if(!frame)frame=requestAnimationFrame(tick)};
-  function sync(b,sel,targets,recent){
+  const wake=()=>{if(!raf){raf=requestAnimationFrame(tick)}},poke=()=>{if(!raf)last=performance.now();wake()};
+  function sync(b,sel,targets,recent,turned){
+    facing=turned?Math.PI:0;if(first){world.rotation.y=facing;first=false;fit()}
     held=null;const next=Array(64).fill(null),spare=[];
     on.forEach((x,i)=>{if(x)b[i]===x.p?next[i]=x:spare.push(x)});
     b.forEach((p,i)=>{
@@ -276,33 +283,43 @@ function makeView(T,RoomEnvironment,host){
         const k=spare.findIndex(x=>x.p===p);next[i]=k<0?build(p):spare.splice(k,1)[0];
         if(k<0)put(next[i].o,i);
       }
-      if(next[i])next[i].goal.set((i&7)-3.5,0,(i>>3)-3.5);
+      if(next[i]){next[i].goal.set((i&7)-3.5,0,(i>>3)-3.5);next[i].o.userData.i=i}
     });
-    for(const x of spare)scene.remove(x.o);
+    for(const x of spare)world.remove(x.o);
     on=next;
     if(sel>=0)put(chosen,sel);else chosen.visible=false;
     trail.forEach((m,k)=>{if(recent)put(m,k?recent.to:recent.from);else m.visible=false});
     for(const m of [...dots,...rings])m.visible=false;
     let n=0,r=0;for(const {to,take} of targets)put(take?rings[r++]:dots[n++],to);
-    if(!frame)last=performance.now();wake();
+    poke();
   }
-  function lift(i,x,z){held=on[i];if(held){held.o.position.set(x*8-4,.7,z*8-4);wake()}}
+  const ray=new T.Raycaster(),ground=new T.Plane(new T.Vector3(0,1,0),0),pen=new T.Vector2();
+  function aim(e){
+    const r=cv.getBoundingClientRect();ray.setFromCamera(pen.set((e.clientX-r.left)/r.width*2-1,1-(e.clientY-r.top)/r.height*2),cam);
+    return ray.ray.intersectPlane(ground,v)&&world.worldToLocal(v);
+  }
+  // What is under the finger: the piece touched, and the square behind it.
+  function pick(e){
+    const p=aim(e),c=p?Math.floor(p.x+4):-1,r=p?Math.floor(p.z+4):-1,h=ray.intersectObjects(on.filter(x=>x&&x!==held).map(x=>x.o),false)[0];
+    return {piece:h?h.object.userData.i:-1,square:at(r,c)};
+  }
+  function lift(i,e){held=on[i];const p=held&&aim(e);if(p){held.o.position.set(T.MathUtils.clamp(p.x,-4.4,4.4),.45,T.MathUtils.clamp(p.z,-4.4,4.4));poke()}}
+  function focus(i){if(i>=0)put(spot,i);else spot.visible=false;poke()}
   const cv=gl.domElement;cv.setAttribute('aria-hidden','true');host.prepend(cv);
-  const size=()=>{const w=cv.clientWidth;if(w){gl.setPixelRatio(Math.min(3,Math.max(2,devicePixelRatio)));gl.setSize(w,w,false);wake()}};
-  const fit=new ResizeObserver(size);
-  const show=()=>{host.classList.add('three');size()};
+  const size=()=>{const w=host.clientWidth,h=host.clientHeight;if(w&&h){gl.setPixelRatio(Math.min(2.5,Math.max(1.5,devicePixelRatio)));gl.setSize(w,h,false);cam.aspect=w/h;fit();poke()}};
+  const show=()=>{host.classList.add('three');size()},watch=new ResizeObserver(size);
   cv.addEventListener('webglcontextlost',e=>{e.preventDefault();host.classList.remove('three')});
   cv.addEventListener('webglcontextrestored',show);
-  show();fit.observe(host);
-  return {sync,lift};
+  show();watch.observe(host);
+  return {sync,lift,pick,focus,ok:()=>host.classList.contains('three')};
 }
 </script>
 <script>
 {
-const $=i=>document.getElementById(i),board=$('board'),ghost=$('ghost'),STORE='chess-moves';
+const $=i=>document.getElementById(i),board=$('board'),ghost=$('ghost'),table=$('table'),bar=$('bar'),STORE='chess-moves',SIDE='chess-turned';
 const NAMES={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
 const art=p=>`<svg viewBox="0 0 40 40"><use href="#${p}"/></svg>`;
-let s,states,names,cur,moves,seen,can,sel,promo,asking,over,drag=null,view=null;
+let s,states,names,cur,moves,seen,can,sel,promo,asking,over,drag=null,view=null,turned=false;
 const same=(m,x)=>m.from===x.from&&m.to===x.to&&(m.promo||'')===(x.promo||'');
 function play(m){
   names.push(notate(s,m));s=apply(s,m);moves.push(m);states.push(s);cur=moves.length;can=legal(s);
@@ -319,31 +336,31 @@ function reset(list){
 function save(){try{localStorage.setItem(STORE,JSON.stringify(moves))}catch{}}
 const live=()=>cur===moves.length;
 function look(n){cur=Math.max(0,Math.min(moves.length,n));sel=-1;promo=asking=null;draw()}
-function status(c){
+const side=c=>c==='w'?'White':'Black';
+function status(){
   if(!live())return 'Looking back';
-  if(over==='mate')return c===s.turn?'Checkmate, you lose':'Checkmate, you win';
+  if(over==='mate')return 'Checkmate. '+side(other(s.turn))+' wins';
   if(over)return over;
-  if(c!==s.turn)return '';
-  return inCheck(s)?'Check. Your move':'Your move';
+  return (inCheck(s)?'Check. ':'')+side(s.turn)+' to move';
 }
 function draw(){
   const b=states[cur].b,recent=moves[cur-1];
   const targets=new Map(sel<0||promo?[]:can.filter(m=>m.from===sel).map(m=>[m.to,!!s.b[m.to]||m.to===s.ep&&s.b[sel][1]==='p']));
-  view?.sync(b,sel,[...targets].map(([to,take])=>({to,take})),recent);
+  view?.sync(b,sel,[...targets].map(([to,take])=>({to,take})),recent,turned);
+  document.body.classList.toggle('turned',turned);
   [...board.children].forEach((e,i)=>{
     const p=b[i];
     e.className=(((i>>3)+i)%2?'d ':'')+(p[0]||'')+(recent&&(i===recent.from||i===recent.to)?' was':'')+(i===sel?' on':'')+(targets.has(i)?targets.get(i)?' take':' go':'');
     if(e.dataset.p!==p){e.dataset.p=p;e.innerHTML=p?art(p):''}
     e.setAttribute('aria-label','abcdefgh'[i&7]+(8-(i>>3))+(p?(p[0]==='w'?' white ':' black ')+NAMES[p[1]]:'')+(targets.has(i)?', can move here':''));
   });
-  for(const c of 'wb'){
-    const top=promo&&c===s.turn?`<span>Promote to</span><span class="row">${[...'qrbn'].map(t=>`<button class="p" data-promo="${t}" aria-label="${NAMES[t]}">${art(c+t)}</button>`).join('')}</span>`
-      :asking===c?'<span>Start again?</span><span class="row"><button data-yes>Yes</button><button data-no>No</button></span>'
-      :`<span role="status">${status(c)}</span><span class="row">${live()?`<button data-undo${moves.length?'':' disabled'}>Undo</button>`:'<button data-live>Resume</button>'}<button data-new>New game</button></span>`;
-    $('bar-'+c).innerHTML=`<div class="top">${top}</div><div class="log"><button data-step="-1" aria-label="Previous move"${cur?'':' disabled'}>‹</button><ol aria-label="Moves">${names.map((n,i)=>`<li>${i%2?'':i/2+1+'.'}<button data-go="${i+1}"${i+1===cur?' aria-current="true"':''}>${n}</button></li>`).join('')}</ol><button data-step="1" aria-label="Next move"${live()?' disabled':''}>›</button></div>`;
-    const ol=$('bar-'+c).querySelector('ol'),li=ol.children[cur-1];
-    if(li)ol.scrollLeft=li.offsetLeft-(ol.clientWidth-li.offsetWidth)/2;
-  }
+  const top=promo?`<span>Promote to</span><span class="row">${[...'qrbn'].map(t=>`<button class="p" data-promo="${t}" aria-label="${NAMES[t]}">${art(s.turn+t)}</button>`).join('')}</span>`
+    :asking?'<span>Start again?</span><span class="row"><button data-yes>Yes</button><button data-no>No</button></span>'
+    :`<span role="status">${status()}</span>`;
+  bar.innerHTML=`<div class="top">${top}</div><div class="log"><button data-step="-1" aria-label="Previous move"${cur?'':' disabled'}>‹</button><ol aria-label="Moves">${names.map((n,i)=>`<li>${i%2?'':i/2+1+'.'}<button data-go="${i+1}"${i+1===cur?' aria-current="true"':''}>${n}</button></li>`).join('')}</ol><button data-step="1" aria-label="Next move"${live()?' disabled':''}>›</button></div>
+  <div class="act">${live()?`<button data-undo${moves.length?'':' disabled'}>Undo</button>`:'<button data-live>Resume</button>'}<button data-turn>Turn board</button><button data-new>New game</button></div>`;
+  const ol=bar.querySelector('ol'),li=ol.children[cur-1];
+  if(li)ol.scrollLeft=li.offsetLeft-(ol.clientWidth-li.offsetWidth)/2;
 }
 function tryMove(from,to){
   const ms=can.filter(m=>m.from===from&&m.to===to);
@@ -359,46 +376,59 @@ function choose(i){ // tap or keyboard
   if(sel>=0&&sel!==i&&tryMove(sel,i))return;
   sel=mine(i)&&i!==sel?i:-1;draw();
 }
-const squareAt=e=>{const r=board.getBoundingClientRect(),c=Math.floor((e.clientX-r.left)/r.width*8),y=Math.floor((e.clientY-r.top)/r.height*8);return at(y,c)};
+const canGo=(from,to)=>to>=0&&can.some(m=>m.from===from&&m.to===to);
+// A tall piece can hide the square behind it, so prefer whichever of the two is a legal move.
+function squareAt(e,from=sel){
+  if(view?.ok()){
+    const {piece,square}=view.pick(e);
+    if(from>=0&&live())for(const i of drag?.on?[square,piece]:[piece,square])if(canGo(from,i))return i;
+    return piece>=0&&!drag?.on?piece:square;
+  }
+  const r=board.getBoundingClientRect(),i=at(Math.floor((e.clientY-r.top)/r.height*8),Math.floor((e.clientX-r.left)/r.width*8));
+  return i<0||!turned?i:63-i;
+}
 board.innerHTML='<button></button>'.repeat(64);
-board.addEventListener('pointerdown',e=>{
+table.addEventListener('pointerdown',e=>{
   if(drag||e.button)return;
   drag={id:e.pointerId,i:squareAt(e),x:e.clientX,y:e.clientY,on:false};
-  board.setPointerCapture(e.pointerId);
+  table.setPointerCapture(e.pointerId);
 });
-board.addEventListener('pointermove',e=>{
+table.addEventListener('pointermove',e=>{
   if(!drag||e.pointerId!==drag.id||promo||!mine(drag.i))return;
   const w=board.clientWidth/8;
   if(!drag.on){
     if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8)return;
     drag.on=true;sel=drag.i;draw();
-    if(!view)ghost.className=s.turn,ghost.innerHTML=art(s.b[drag.i]),
+    if(!view?.ok())ghost.innerHTML=art(s.b[drag.i]),
     ghost.style.cssText=`display:block;width:${w}px;height:${w}px`;
     board.children[drag.i].firstChild.style.opacity=.25;
   }
-  if(view){const r=board.getBoundingClientRect();view.lift(drag.i,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);return}
+  if(view?.ok()){view.lift(drag.i,e);return}
   ghost.style.left=e.clientX-w/2+'px';ghost.style.top=e.clientY-w/2+'px';
 });
 function endDrag(e,drop){
   if(!drag||e.pointerId!==drag.id)return;
-  const d=drag;drag=null;ghost.style.display='none';
+  const d=drag,to=drop?squareAt(e,d.i):-1;drag=null;ghost.style.display='none';
   if(d.on){
     const g=board.children[d.i].firstChild;if(g)g.style.opacity='';
-    if(!drop||!tryMove(d.i,squareAt(e))){sel=-1;draw()}
-  }else if(drop&&d.i>=0)choose(d.i);
+    if(!drop||!tryMove(d.i,to)){sel=-1;draw()}
+  }else if(drop&&(d.i>=0||!live()))choose(d.i);
 }
-board.addEventListener('pointerup',e=>endDrag(e,true));
-board.addEventListener('pointercancel',e=>endDrag(e,false));
+table.addEventListener('pointerup',e=>endDrag(e,true));
+table.addEventListener('pointercancel',e=>endDrag(e,false));
 board.addEventListener('click',e=>{if(e.detail===0){const i=[...board.children].indexOf(e.target);if(i>=0)choose(i)}});
-board.addEventListener('contextmenu',e=>e.preventDefault());
-for(const c of 'wb')$('bar-'+c).addEventListener('click',e=>{
+board.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))view?.focus([...board.children].indexOf(e.target))});
+board.addEventListener('focusout',()=>view?.focus(-1));
+table.addEventListener('contextmenu',e=>e.preventDefault());
+bar.addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
   if(d.promo){const m={...promo,promo:d.promo};promo=null;sel=-1;play(m);save()}
   else if(d.step||d.go){look(d.go?+d.go:cur+ +d.step);return}
   else if('live' in d){look(moves.length);return}
   else if('undo' in d){if(promo){promo=null;sel=-1}else{reset(moves.slice(0,-1));save()}}
-  else if('new' in d&&moves.length&&!over)asking=c;
+  else if('new' in d&&moves.length&&!over)asking=true;
+  else if('turn' in d){turned=!turned;try{localStorage.setItem(SIDE,turned?'1':'')}catch{}}
   else if('no' in d)asking=null;
   else {reset();save()}
   draw();
@@ -407,14 +437,15 @@ addEventListener('keydown',e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){
 function start(d){
   let list=d&&d.moves;
   if(!list)try{list=JSON.parse(localStorage.getItem(STORE))}catch{}
+  try{turned=!!localStorage.getItem(SIDE)}catch{}
   reset(list);draw();
 }
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({moves}));
 if(hot?.ready)hot.ready(start);else start(hot?.data);
 // The flat board above is playable at once, and stays if 3D cannot load.
-Promise.all([import('three'),import('three/addons/environments/RoomEnvironment.js')])
-  .then(([T,{RoomEnvironment}])=>{view=makeView(T,RoomEnvironment,$('table'));if(!drag&&s)draw()})
+Promise.all([import('three'),import('three/addons/environments/RoomEnvironment.js'),import('three/addons/utils/BufferGeometryUtils.js')])
+  .then(([T,{RoomEnvironment},G])=>{view=makeView(T,RoomEnvironment,G,table);if(!drag&&s)draw()})
   .catch(e=>console.warn('3D view unavailable',e));
 }
 </script>
