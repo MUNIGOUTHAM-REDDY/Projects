@@ -68,4 +68,12 @@ h1{display:none}#status{font-size:21px}#opening{margin:2px 0 0;font-size:15px;mi
 }
 @media(max-width:860px) and (max-width:480px){#views{top:auto;bottom:10px}#v-seat{display:none}}
 @media(max-height:520px) and (max-width:1000px){main{grid-template-columns:minmax(0,1fr) 270px;grid-template-rows:none}aside{overflow-y:auto}#moves{height:auto;min-height:72px}}
+/* folded panel: only the status line and the Menu button stay */
+aside{position:relative}#fold{position:absolute;right:18px;top:14px;z-index:1}header{padding-right:76px}
+@media(max-width:860px){#fold{right:12px;top:8px}}
+main.folded{grid-template-columns:minmax(0,1fr)}
+.folded aside{position:absolute;right:16px;bottom:16px;max-width:calc(100% - 32px);flex-direction:row-reverse;align-items:center;gap:14px;padding:6px 6px 6px 14px;border-radius:3px;overflow:visible}
+.folded aside>:not(#fold,header){display:none}
+.folded #fold{position:static;flex:none}.folded header{padding:0}.folded h1,.folded #opening{display:none}.folded #status{font-size:18px}
+@media(max-width:860px) and (min-height:521px){.folded aside{position:static;max-width:none;border-radius:0;justify-content:space-between;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px))}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

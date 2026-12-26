@@ -45,7 +45,7 @@ const sound = (() => {
 })();
 
 /* ── State ── */
-const P = { sound: true, dots: true, coords: true, bar: false, turn: false, evening: false, rosewood: false };   // preferences
+const P = { sound: true, dots: true, coords: true, bar: false, turn: false, evening: false, rosewood: false, folded: innerWidth <= 860 };   // preferences
 const S = { mode: 'cpu', level: 2, human: 0, tc: 'none' };                                                       // how the game is set up
 const saved = handed.G ? handed : store.get() || {};
 Object.assign(P, saved.P); Object.assign(S, saved.S);
@@ -214,6 +214,8 @@ $('v-seat').onclick = () => { stage.look('seat'); refresh(); }; $('v-top').oncli
 const TOG = { sound: 'Sound', dots: 'Show where a piece can go', bar: 'Evaluation bar', coords: 'Letters and numbers on the frame', turn: 'Turn the board after each move (two players)', evening: 'Evening light', rosewood: 'Rosewood instead of black pieces' };
 for (const k in TOG) { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'checkbox'; i.id = 'o-' + k; i.checked = P[k]; i.onchange = () => { P[k] = i.checked; prefs(k); save(); refresh(); }; l.append(i, TOG[k]); $('toggles').append(l); }
 function prefs(k) { document.documentElement.classList.toggle('evening', P.evening); stage.evening(P.evening); stage.coords(P.coords); stage.rosewood(P.rosewood); if (k === 'rosewood') faces = stage.portraits(); $('bar').hidden = !P.bar; if (!k || k === 'bar') evalBar(); }
+function fold() { document.querySelector('main').classList.toggle('folded', P.folded); $('fold').textContent = P.folded ? 'Menu' : 'Hide'; $('fold').setAttribute('aria-expanded', !P.folded); }
+$('fold').onclick = () => { P.folded = !P.folded; fold(); save(); refresh(); }; fold();
 $('opts').onclick = () => $('d-opts').showModal();
 
 /* ── PGN and FEN ── */

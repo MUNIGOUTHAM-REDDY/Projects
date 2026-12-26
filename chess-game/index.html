@@ -20,7 +20,8 @@
     <div id="views"><button id="v-seat" type="button">Seat view</button><button id="v-top" type="button">Top view</button><button id="v-flip" type="button">Flip board</button></div>
     <p id="load" role="status">Carving the pieces…</p>
   </section>
-  <aside>
+  <aside id="panel">
+    <button type="button" id="fold" aria-controls="panel" aria-expanded="true">Hide</button>
     <header><h1>Tournament chess</h1><p id="status" role="status"></p><p id="opening"></p></header>
     <div id="bar" hidden><i></i><b></b></div>
     <svg id="graph" hidden role="img" aria-label="Evaluation over the game"></svg>
