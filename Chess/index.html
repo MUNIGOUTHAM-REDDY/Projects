@@ -4,27 +4,44 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>Two-player chess</title>
-<meta name="claude:search" content="Traditional chess for two people sharing one phone or tablet laid flat between them. The board stays fixed, and each side's pieces face the player who owns them. Tap or drag to move; full standard rules including check, castling, en passant and promotion. Classic cream and brown wooden board. Pass and play, over the board, chessboard.">
+<meta name="claude:search" content="Traditional chess for two people sharing one phone or tablet laid flat between them. The board stays fixed, and each side's pieces face the player who owns them. Tap a piece to see where it can go, then tap or drag to move; full standard rules including check, castling, en passant and promotion. Undo takes back a move, and a move list lets you step back through the game. Glossy 3D wooden board and carved 3D pieces, in the manner of Chess Titans. Pass and play, over the board, chessboard.">
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
 body{background:#3a2418;color:#f7ead2;font:18px/1.2 Georgia,"Times New Roman",serif;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
-#board{--s:min(100vw,calc(100vh - 144px));--s:min(100vw,calc(100dvh - 144px));width:var(--s);height:var(--s);flex:none;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);touch-action:none}
+#table{--w:min(100vw,calc(100vh - 216px));--w:min(100vw,calc(100dvh - 216px));width:var(--w);height:var(--w);flex:none;position:relative;padding:calc(var(--w)*.4/8.8)}
+#table canvas{position:absolute;inset:0;width:100%;height:100%;display:none}
+.three canvas{display:block!important}
+.three #board button{background:none!important}
+.three #board svg{visibility:hidden}
+#board{position:relative;width:100%;height:100%;display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr);touch-action:none}
 #board button{all:unset;display:block;cursor:pointer;background:#f0d9b5;-webkit-tap-highlight-color:transparent}
 #board button.d{background:#b58863}
+#board button.was{background:#d8bd6a}
 #board button.on{background:#d9b445}
+#board button.go{background-image:radial-gradient(#2f8f3a 21%,#0000 22%)}
+#board button.take{box-shadow:inset 0 0 0 4px #d5281e}
+.three #board button.take{box-shadow:none}
 #board button:focus-visible{outline:3px solid #1d5c8f;outline-offset:-3px}
 svg{display:block;width:100%;height:100%;pointer-events:none}
 .b svg{transform:rotate(180deg)}
-.bar{width:min(100vw,calc(100vh - 144px));min-width:min(100vw,320px);height:72px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 16px}
+.bar{width:min(100vw,calc(100vh - 216px));min-width:min(100vw,360px);height:108px;flex:none;padding:6px 16px;display:grid;grid-template-rows:48px 44px;gap:4px}
+.top,.log{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.log ol{flex:1;display:flex;align-items:center;gap:2px;margin:0;padding:0;list-style:none;overflow-x:auto;scrollbar-width:none;position:relative}
+.log li{flex:none;display:flex;align-items:center;color:#c9ac8a}
+.bar .log button{border:0;padding:0 7px;color:#f7ead2}
+.bar .log [data-step]{border:1px solid #a98a6b;width:44px;padding:0;font-size:24px}
+.bar .log [aria-current]{background:#d9b445;color:#2a180e}
+.bar button:disabled{opacity:.35;cursor:default}
 #bar-b{transform:rotate(180deg)}
 .bar button{font:16px/1 Georgia,serif;color:inherit;background:none;border:1px solid #a98a6b;border-radius:4px;min-height:44px;padding:0 12px;cursor:pointer;white-space:nowrap}
 .bar button:focus-visible{outline:3px solid #d9b445}
-.bar .p{width:56px;height:56px;padding:2px;background:#b58863}
+.bar .p{width:48px;height:48px;padding:1px;background:#b58863}
 .row{display:flex;gap:8px}
 #ghost{position:fixed;pointer-events:none;z-index:2;display:none}
 </style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 </head>
 <body>
 <!-- Chess piece drawings: Cburnett and Rfc1394, Wikimedia Commons, CC BY-SA 3.0 (creativecommons.org/licenses/by-sa/3.0), via cm-chessboard. -->
@@ -43,7 +60,7 @@ svg{display:block;width:100%;height:100%;pointer-events:none}
 <g id="bp" transform="translate(10.000000, 8.000000)" fill="#000000" stroke="#000000" stroke-linecap="round" stroke-width="1.5"><path d="M10,0 C8.15833333,0 6.66666667,1.50129032 6.66666667,3.35483871 C6.66666667,4.10129032 6.90833333,4.78903226 7.31666667,5.35096774 C5.69166667,6.29032258 4.58333333,8.04322581 4.58333333,10.0645161 C4.58333333,11.7670968 5.36666667,13.2851613 6.59166667,14.2832258 C4.09166667,15.1722581 0.416666667,18.9380645 0.416666667,25.5806452 L19.5833333,25.5806452 C19.5833333,18.9380645 15.9083333,15.1722581 13.4083333,14.2832258 C14.6333333,13.2851613 15.4166667,11.7670968 15.4166667,10.0645161 C15.4166667,8.04322581 14.3083333,6.29032258 12.6833333,5.35096774 C13.0916667,4.78903226 13.3333333,4.10129032 13.3333333,3.35483871 C13.3333333,1.50129032 11.8416667,0 10,0 Z" /></g>
 </defs></svg>
 <div class="bar" id="bar-b"></div>
-<div id="board"></div>
+<div id="table"><div id="board"></div></div>
 <div class="bar" id="bar-w"></div>
 <div id="ghost"></div>
 <script>
@@ -111,16 +128,184 @@ function deadPosition(b){
   if(left.length<2)return !left.length||'bn'.includes(left[0].t);
   return left.every(x=>x.t==='b'&&x.shade===left[0].shade);
 }
+// Standard move notation, such as Nbd7 or exd8=Q+.
+function notate(s,m){
+  const t=s.b[m.from][1],sq=i=>'abcdefgh'[i&7]+(8-(i>>3)),take=s.b[m.to]||t==='p'&&m.to===s.ep,n=apply(s,m);
+  let o;
+  if(t==='k'&&Math.abs(m.to-m.from)===2)o=m.to>m.from?'O-O':'O-O-O';
+  else if(t==='p')o=(take?sq(m.from)[0]+'x':'')+sq(m.to)+(m.promo?'='+m.promo.toUpperCase():'');
+  else{
+    const twins=legal(s).filter(x=>x.to===m.to&&x.from!==m.from&&s.b[x.from][1]===t).map(x=>x.from);
+    const file=twins.some(x=>(x&7)===(m.from&7)),rank=twins.some(x=>x>>3===m.from>>3);
+    o=t.toUpperCase()+(!twins.length?'':!file?sq(m.from)[0]:!rank?sq(m.from)[1]:sq(m.from))+(take?'x':'')+sq(m.to);
+  }
+  return o+(inCheck(n)?legal(n).length?'+':'#':'');
+}
+</script>
+<script>
+// 3D view. Seen from straight above, so the board is the same from both ends; every
+// piece leans away from its owner, who therefore sees it standing up in front of them.
+function makeView(T,RoomEnvironment,host){
+  const EDGE=.4,SPAN=8+EDGE*2,LEAN=.79,DEPTH=.6,RISE=.6;
+  const gl=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
+  gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap;
+  gl.toneMapping=T.NeutralToneMapping;gl.toneMappingExposure=1;
+  const scene=new T.Scene(),cam=new T.OrthographicCamera(-SPAN/2,SPAN/2,SPAN/2,-SPAN/2,1,40);
+  cam.position.y=20;cam.up.set(0,0,-1);cam.lookAt(0,0,0);
+  const pm=new T.PMREMGenerator(gl);const envMap=pm.fromScene(new RoomEnvironment(),.03).texture;
+  const sun=new T.DirectionalLight('#fff1dc',2.5);sun.position.set(-9,10,0);sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);sun.shadow.radius=5;sun.shadow.bias=-.0006;sun.shadow.normalBias=.02;
+  Object.assign(sun.shadow.camera,{left:-6,right:6,top:6,bottom:-6,near:1,far:30});scene.add(sun);
+
+  // Wood is painted once onto a canvas.
+  let seed=7;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
+  function wood(g,x,y,w,h,base,dark,across){
+    g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillStyle=base;g.fillRect(x,y,w,h);
+    if(across){g.translate(x,y+h);g.rotate(-Math.PI/2);[w,h]=[h,w]}else g.translate(x,y);
+    g.strokeStyle=dark;const bow=(rnd()-.5)*h*.3,p=rnd()*6;
+    for(let k=-h*.3;k<h*1.3;k+=2+rnd()*7){
+      g.globalAlpha=.05+rnd()*.2;g.lineWidth=.6+rnd()*2.4;g.beginPath();
+      for(let q=0;q<=12;q++){const u=q/12;g.lineTo(u*w,k+Math.sin(u*3+p)*bow+Math.sin(u*9+p)*2)}
+      g.stroke();
+    }
+    g.restore();
+  }
+  const texture=c=>{const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=gl.capabilities.getMaxAnisotropy();return t};
+  const sheet=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+  const top=sheet(2048,2048),g=top.getContext('2d');
+  for(let i=0;i<64;i++){const d=((i>>3)+i)%2;wood(g,(i&7)*256,(i>>3)*256,256,256,d?'#7a4526':'#e6c593',d?'#3a1a0b':'#a8743c',false)}
+  const gloss={envMap,envMapIntensity:.22,roughness:.45,clearcoat:.25,clearcoatRoughness:.3};
+  const field=new T.Mesh(new T.PlaneGeometry(8,8),new T.MeshPhysicalMaterial({map:texture(top),...gloss}));
+  field.rotation.x=-Math.PI/2;field.receiveShadow=true;scene.add(field);
+  const rail=sheet(2048,128);wood(rail.getContext('2d'),0,0,2048,128,'#4f2814','#1d0b04',false);
+  const railMat=new T.MeshPhysicalMaterial({map:texture(rail),...gloss});
+  for(let k=0;k<4;k++){ // four mitred, rounded rails
+    const a=4,b=4+EDGE,rows=[[a,0],[a+.03,.09],[a+.1,.14],[b-.12,.14],[b-.03,.08],[b,-.1]],pos=[],uv=[],ix=[];
+    rows.forEach(([d,y],r)=>{pos.push(-d,y,d,d,y,d);uv.push(0,r/5,1,r/5);if(r)ix.push(2*r-2,2*r-1,2*r,2*r-1,2*r+1,2*r)});
+    const q=new T.BufferGeometry();q.setAttribute('position',new T.Float32BufferAttribute(pos,3));q.setAttribute('uv',new T.Float32BufferAttribute(uv,2));q.setIndex(ix);q.computeVertexNormals();
+    const m=new T.Mesh(q,railMat);railMat.side=T.DoubleSide;m.rotation.y=k*Math.PI/2;scene.add(m);
+  }
+
+  // Pieces: turned profiles as [radius, height], with extra parts on top.
+  const FOOT=[[0,0],[.33,0],[.355,.02],[.355,.075],[.335,.1],[.3,.115],[.3,.13],[.315,.155],[.3,.185],[.25,.215]];
+  const turn=(pts,fine)=>{
+    let v=pts.map(p=>new T.Vector2(...p));
+    if(fine)v=new T.SplineCurve(v).getPoints(90);
+    return new T.LatheGeometry(v,64,Math.PI);
+  };
+  const waist=(r0,y0,r1,y1)=>Array.from({length:12},(_,i)=>{const u=(i+1)/12;return [r1+(r0-r1)*(1-u)**2.4,y0+(y1-y0)*u]});
+  const collar=(r,y)=>[[r*.72,y],[r,y+.02],[r,y+.045],[r*.72,y+.065],[r*.8,y+.08],[r*.8,y+.095],[r*.6,y+.11]];
+  const ball=(r,x,y,z)=>new T.SphereGeometry(r,32,24).translate(x,y,z);
+  const box=(w,h,d,y)=>new T.BoxGeometry(w,h,d).translate(0,y,0);
+  function mitre(){
+    const q=turn([[.09,.76],[.145,.8],[.17,.87],[.155,.95],[.105,1.03],[.045,1.08],[0,1.09]],true),a=q.attributes.position;
+    for(let i=0;i<a.count;i++){ // the bishop's slanted cut
+      const x=a.getX(i),y=a.getY(i),z=a.getZ(i),d=Math.abs((y-.94)*.75-(x-.06)*.66);
+      if(x>-.02&&y>.84&&d<.022){a.setX(i,x*.62);a.setZ(i,z*.62)}
+    }
+    q.computeVertexNormals();return q;
+  }
+  function horse(){
+    const s=new T.Shape();s.moveTo(-.2,.2);
+    s.bezierCurveTo(-.2,.34,-.06,.42,-.03,.56);s.bezierCurveTo(-.09,.55,-.13,.53,-.17,.49);
+    s.bezierCurveTo(-.21,.45,-.27,.45,-.3,.5);s.bezierCurveTo(-.33,.55,-.31,.59,-.27,.65);
+    s.bezierCurveTo(-.22,.73,-.19,.82,-.11,.87);s.lineTo(-.09,.98);s.lineTo(-.02,.9);
+    s.bezierCurveTo(.12,.89,.22,.77,.24,.6);s.bezierCurveTo(.26,.44,.2,.34,.22,.2);s.closePath();
+    const q=new T.ExtrudeGeometry(s,{depth:.1,bevelEnabled:true,bevelThickness:.075,bevelSize:.05,bevelOffset:-.045,bevelSegments:10,curveSegments:28}).translate(0,0,-.05),a=q.attributes.position;
+    for(let i=0;i<a.count;i++)a.setZ(i,a.getZ(i)*(1.25-.65*Math.max(0,a.getY(i)-.2)-.5*Math.max(0,-a.getX(i)-.05)));
+    q.computeVertexNormals();
+    const extra=[-1,1].map(k=>ball(.022,-.13,.735,.098*k));
+    for(let i=0;i<6;i++){const u=i/5;extra.push(new T.SphereGeometry(.05,20,14).scale(1,.62,1.5).rotateZ(-.9+u*1.1).translate(.09+.135*Math.sin(u*2.1),.87-u*.42,0))}
+    return [q,...extra].map(x=>x.rotateY(-.3));
+  }
+  const crown=(n,r,y,w,h)=>Array.from({length:n},(_,i)=>{
+    const s=new T.Shape(),t=Math.PI*2/n*w;s.absarc(0,0,r,0,t,false);s.absarc(0,0,r-.075,t,0,true);
+    return new T.ExtrudeGeometry(s,{depth:h,bevelEnabled:true,bevelSize:.006,bevelThickness:.006,bevelSegments:2,curveSegments:10}).rotateX(-Math.PI/2).rotateY(i*Math.PI*2/n).translate(0,y,0);
+  });
+  const PARTS={
+    p:[turn([...FOOT,...waist(.25,.215,.095,.5),...collar(.185,.5)]),ball(.155,0,.69,0)],
+    r:[turn([...FOOT,...waist(.25,.215,.17,.6),[.2,.62],[.245,.65],[.25,.67],[.25,.75],[.24,.755],[.17,.755],[.165,.7],[0,.7]]),...crown(6,.25,.75,.66,.09)],
+    n:[turn([...FOOT,[.24,.24],[0,.25]]),...horse()],
+    b:[turn([...FOOT,...waist(.25,.215,.095,.65),...collar(.19,.65),[0,.77]]),mitre(),ball(.042,0,1.115,0)],
+    q:[turn([...FOOT,...waist(.26,.215,.105,.76),...collar(.215,.76),[.13,.9],[.165,1],[.215,1.09],[.2,1.1],[.16,1.075],[.1,1.11],[0,1.14]]),ball(.05,0,1.17,0),...Array.from({length:9},(_,i)=>ball(.034,Math.sin(i*Math.PI/4.5)*.2,1.105,Math.cos(i*Math.PI/4.5)*.2))],
+    k:[turn([...FOOT,...waist(.265,.215,.115,.82),...collar(.225,.82),[.135,.96],[.165,1.06],[.195,1.13],[.185,1.15],[.13,1.18],[.06,1.21],[0,1.215]]),box(.06,.2,.05,1.29),box(.165,.058,.05,1.31)]
+  };
+  // Heads are a little oversized so they read from above.
+  for(const t of 'prbqk')for(const q of PARTS[t]){
+    const a=q.attributes.position;
+    for(let i=0;i<a.count;i++){const k=1+.2*T.MathUtils.smoothstep(a.getY(i),.35,.6);a.setX(i,a.getX(i)*k);a.setZ(i,a.getZ(i)*k)}
+  }
+  const skin={
+    w:new T.MeshPhysicalMaterial({envMap,envMapIntensity:.42,color:'#ecd2a0',roughness:.38,clearcoat:.5,clearcoatRoughness:.2}),
+    b:new T.MeshPhysicalMaterial({envMap,envMapIntensity:.75,color:'#2b1a14',roughness:.35,clearcoat:.7,clearcoatRoughness:.2})
+  };
+  const lean=new T.Matrix4().set(1,0,0,0, 0,RISE,0,.005, 0,-LEAN,DEPTH,.2, 0,0,0,1);
+  function build(p){
+    const o=new T.Group(),body=new T.Group();body.matrixAutoUpdate=false;body.matrix.copy(lean);
+    for(const q of PARTS[p[1]]){const m=new T.Mesh(q,skin[p[0]]);m.castShadow=m.receiveShadow=true;body.add(m)}
+    if(p[0]==='b')o.rotation.y=Math.PI;
+    o.add(body);scene.add(o);return {p,o,goal:new T.Vector3()};
+  }
+
+  // Marks: chosen square, dots for open squares, rings for captures.
+  const flat=(q,color,opacity,y,over)=>{const m=new T.Mesh(q.rotateX(-Math.PI/2),new T.MeshBasicMaterial({color,opacity,transparent:true,depthWrite:false,depthTest:!over,toneMapped:false}));m.position.y=y;m.visible=false;m.renderOrder=over?2:1;scene.add(m);return m};
+  const chosen=flat(new T.PlaneGeometry(1,1),'#ffd23c',.6,.004);
+  const trail=[0,1].map(()=>flat(new T.PlaneGeometry(1,1),'#ffd23c',.34,.003));
+  const dots=[],rings=[];
+  for(let i=0;i<28;i++)dots.push(flat(new T.CircleGeometry(.15,40),'#2f8f3a',.88,.006,true));
+  for(let i=0;i<8;i++)rings.push(flat(new T.RingGeometry(.4,.49,56),'#d5281e',.95,.006,true));
+  const put=(o,i)=>{o.position.x=(i&7)-3.5;o.position.z=(i>>3)-3.5;o.visible=true};
+
+  const calm=matchMedia('(prefers-reduced-motion:reduce)');
+  let on=[],held=null,frame=0,last=0,first=true;
+  function tick(t){
+    frame=0;const dt=Math.min(.05,(t-last)/1000||.016);last=t;let busy=false;
+    for(const x of on)if(x&&x!==held){
+      const o=x.o.position,dx=x.goal.x-o.x,dz=x.goal.z-o.z,d=Math.hypot(dx,dz);
+      if(d<.004||calm.matches)o.copy(x.goal);
+      else{const k=1-Math.exp(-13*dt);o.x+=dx*k;o.z+=dz*k;o.y=Math.min(.7,d*(1-k)*.8);busy=true}
+    }
+    gl.render(scene,cam);if(busy)wake();
+  }
+  const wake=()=>{if(!frame)frame=requestAnimationFrame(tick)};
+  function sync(b,sel,targets,recent){
+    held=null;const next=Array(64).fill(null),spare=[];
+    on.forEach((x,i)=>{if(x)b[i]===x.p?next[i]=x:spare.push(x)});
+    b.forEach((p,i)=>{
+      if(p&&!next[i]){
+        const k=spare.findIndex(x=>x.p===p);next[i]=k<0?build(p):spare.splice(k,1)[0];
+        if(k<0)put(next[i].o,i);
+      }
+      if(next[i])next[i].goal.set((i&7)-3.5,0,(i>>3)-3.5);
+    });
+    for(const x of spare)scene.remove(x.o);
+    on=next;
+    if(sel>=0)put(chosen,sel);else chosen.visible=false;
+    trail.forEach((m,k)=>{if(recent)put(m,k?recent.to:recent.from);else m.visible=false});
+    for(const m of [...dots,...rings])m.visible=false;
+    let n=0,r=0;for(const {to,take} of targets)put(take?rings[r++]:dots[n++],to);
+    if(!frame)last=performance.now();wake();
+  }
+  function lift(i,x,z){held=on[i];if(held){held.o.position.set(x*8-4,.7,z*8-4);wake()}}
+  const cv=gl.domElement;cv.setAttribute('aria-hidden','true');host.prepend(cv);
+  const size=()=>{const w=cv.clientWidth;if(w){gl.setPixelRatio(Math.min(3,Math.max(2,devicePixelRatio)));gl.setSize(w,w,false);wake()}};
+  const fit=new ResizeObserver(size);
+  const show=()=>{host.classList.add('three');size()};
+  cv.addEventListener('webglcontextlost',e=>{e.preventDefault();host.classList.remove('three')});
+  cv.addEventListener('webglcontextrestored',show);
+  show();fit.observe(host);
+  return {sync,lift};
+}
 </script>
 <script>
 {
 const $=i=>document.getElementById(i),board=$('board'),ghost=$('ghost'),STORE='chess-moves';
 const NAMES={p:'pawn',n:'knight',b:'bishop',r:'rook',q:'queen',k:'king'};
 const art=p=>`<svg viewBox="0 0 40 40"><use href="#${p}"/></svg>`;
-let s,moves,seen,can,sel,promo,asking,over,drag=null;
+let s,states,names,cur,moves,seen,can,sel,promo,asking,over,drag=null,view=null;
 const same=(m,x)=>m.from===x.from&&m.to===x.to&&(m.promo||'')===(x.promo||'');
 function play(m){
-  s=apply(s,m);moves.push(m);can=legal(s);
+  names.push(notate(s,m));s=apply(s,m);moves.push(m);states.push(s);cur=moves.length;can=legal(s);
   const k=key(s);seen[k]=(seen[k]||0)+1;
   if(!can.length)over=inCheck(s)?'mate':'Stalemate, draw';
   else if(deadPosition(s.b))over='Draw';
@@ -128,27 +313,36 @@ function play(m){
   else if(s.half>=100)over='Draw by 50-move rule';
 }
 function reset(list){
-  s=fresh();moves=[];seen={[key(s)]:1};can=legal(s);sel=-1;promo=asking=null;over='';
+  s=fresh();states=[s];names=[];cur=0;moves=[];seen={[key(s)]:1};can=legal(s);sel=-1;promo=asking=null;over='';
   for(const m of Array.isArray(list)?list:[]){const ok=!over&&can.find(x=>same(x,m));if(!ok)break;play(ok)}
 }
 function save(){try{localStorage.setItem(STORE,JSON.stringify(moves))}catch{}}
+const live=()=>cur===moves.length;
+function look(n){cur=Math.max(0,Math.min(moves.length,n));sel=-1;promo=asking=null;draw()}
 function status(c){
+  if(!live())return 'Looking back';
   if(over==='mate')return c===s.turn?'Checkmate, you lose':'Checkmate, you win';
   if(over)return over;
   if(c!==s.turn)return '';
   return inCheck(s)?'Check. Your move':'Your move';
 }
 function draw(){
+  const b=states[cur].b,recent=moves[cur-1];
+  const targets=new Map(sel<0||promo?[]:can.filter(m=>m.from===sel).map(m=>[m.to,!!s.b[m.to]||m.to===s.ep&&s.b[sel][1]==='p']));
+  view?.sync(b,sel,[...targets].map(([to,take])=>({to,take})),recent);
   [...board.children].forEach((e,i)=>{
-    const p=s.b[i];
-    e.className=(((i>>3)+i)%2?'d ':'')+(p[0]||'')+(i===sel?' on':'');
+    const p=b[i];
+    e.className=(((i>>3)+i)%2?'d ':'')+(p[0]||'')+(recent&&(i===recent.from||i===recent.to)?' was':'')+(i===sel?' on':'')+(targets.has(i)?targets.get(i)?' take':' go':'');
     if(e.dataset.p!==p){e.dataset.p=p;e.innerHTML=p?art(p):''}
-    e.setAttribute('aria-label','abcdefgh'[i&7]+(8-(i>>3))+(p?(p[0]==='w'?' white ':' black ')+NAMES[p[1]]:''));
+    e.setAttribute('aria-label','abcdefgh'[i&7]+(8-(i>>3))+(p?(p[0]==='w'?' white ':' black ')+NAMES[p[1]]:'')+(targets.has(i)?', can move here':''));
   });
   for(const c of 'wb'){
-    $('bar-'+c).innerHTML=promo&&c===s.turn?`<span>Promote to</span><span class="row">${[...'qrbn'].map(t=>`<button class="p" data-promo="${t}" aria-label="${NAMES[t]}">${art(c+t)}</button>`).join('')}</span>`
+    const top=promo&&c===s.turn?`<span>Promote to</span><span class="row">${[...'qrbn'].map(t=>`<button class="p" data-promo="${t}" aria-label="${NAMES[t]}">${art(c+t)}</button>`).join('')}</span>`
       :asking===c?'<span>Start again?</span><span class="row"><button data-yes>Yes</button><button data-no>No</button></span>'
-      :`<span role="status">${status(c)}</span><button data-new>New game</button>`;
+      :`<span role="status">${status(c)}</span><span class="row">${live()?`<button data-undo${moves.length?'':' disabled'}>Undo</button>`:'<button data-live>Resume</button>'}<button data-new>New game</button></span>`;
+    $('bar-'+c).innerHTML=`<div class="top">${top}</div><div class="log"><button data-step="-1" aria-label="Previous move"${cur?'':' disabled'}>‹</button><ol aria-label="Moves">${names.map((n,i)=>`<li>${i%2?'':i/2+1+'.'}<button data-go="${i+1}"${i+1===cur?' aria-current="true"':''}>${n}</button></li>`).join('')}</ol><button data-step="1" aria-label="Next move"${live()?' disabled':''}>›</button></div>`;
+    const ol=$('bar-'+c).querySelector('ol'),li=ol.children[cur-1];
+    if(li)ol.scrollLeft=li.offsetLeft-(ol.clientWidth-li.offsetWidth)/2;
   }
 }
 function tryMove(from,to){
@@ -158,8 +352,9 @@ function tryMove(from,to){
   if(ms[0].promo){promo={from,to};asking=null;sel=from}else{play(ms[0]);save()}
   draw();return true;
 }
-const mine=i=>i>=0&&!over&&s.b[i][0]===s.turn;
+const mine=i=>i>=0&&live()&&!over&&s.b[i][0]===s.turn;
 function choose(i){ // tap or keyboard
+  if(!live()){look(moves.length);return}
   if(promo){promo=null;sel=-1;draw();return}
   if(sel>=0&&sel!==i&&tryMove(sel,i))return;
   sel=mine(i)&&i!==sel?i:-1;draw();
@@ -177,10 +372,11 @@ board.addEventListener('pointermove',e=>{
   if(!drag.on){
     if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<8)return;
     drag.on=true;sel=drag.i;draw();
-    ghost.className=s.turn;ghost.innerHTML=art(s.b[drag.i]);
+    if(!view)ghost.className=s.turn,ghost.innerHTML=art(s.b[drag.i]),
     ghost.style.cssText=`display:block;width:${w}px;height:${w}px`;
     board.children[drag.i].firstChild.style.opacity=.25;
   }
+  if(view){const r=board.getBoundingClientRect();view.lift(drag.i,(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);return}
   ghost.style.left=e.clientX-w/2+'px';ghost.style.top=e.clientY-w/2+'px';
 });
 function endDrag(e,drop){
@@ -199,11 +395,15 @@ for(const c of 'wb')$('bar-'+c).addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;
   const d=b.dataset;
   if(d.promo){const m={...promo,promo:d.promo};promo=null;sel=-1;play(m);save()}
+  else if(d.step||d.go){look(d.go?+d.go:cur+ +d.step);return}
+  else if('live' in d){look(moves.length);return}
+  else if('undo' in d){if(promo){promo=null;sel=-1}else{reset(moves.slice(0,-1));save()}}
   else if('new' in d&&moves.length&&!over)asking=c;
   else if('no' in d)asking=null;
   else {reset();save()}
   draw();
 });
+addEventListener('keydown',e=>{const k={ArrowLeft:-1,ArrowRight:1}[e.key];if(k){e.preventDefault();look(cur+k)}});
 function start(d){
   let list=d&&d.moves;
   if(!list)try{list=JSON.parse(localStorage.getItem(STORE))}catch{}
@@ -212,6 +412,10 @@ function start(d){
 const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({moves}));
 if(hot?.ready)hot.ready(start);else start(hot?.data);
+// The flat board above is playable at once, and stays if 3D cannot load.
+Promise.all([import('three'),import('three/addons/environments/RoomEnvironment.js')])
+  .then(([T,{RoomEnvironment}])=>{view=makeView(T,RoomEnvironment,$('table'));if(!drag&&s)draw()})
+  .catch(e=>console.warn('3D view unavailable',e));
 }
 </script>
 </body>
