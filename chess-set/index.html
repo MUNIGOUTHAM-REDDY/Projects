@@ -507,7 +507,7 @@ function piece(type, dark, x, z, ry, parent) {
 /* ───────────── 7. Views ───────────── */
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
 let current = 'board', fly = null, dirty = 3, home = 1000;
-const fit = () => Math.max(1, 1.2 / camera.aspect);   // stand back on narrow screens
+const fit = () => Math.max(1, 1.3 / camera.aspect);   // stand back on narrow screens
 const VIEWS = {
   board: ['Board', 'Boxwood and ebonised boxwood on walnut and maple. Drag to turn, scroll to zoom, tap a piece.', () => camera.aspect < .9 ? [[-90, 800, 620], [0, 0, 10]] : [[-350, 540, 880], [0, 0, 40]]],
   white: ['White', 'From White’s chair.', () => [[0, 330, 640], [0, 10, 30]]],
