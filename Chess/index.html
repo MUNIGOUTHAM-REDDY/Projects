@@ -9,7 +9,7 @@
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
-body{background:#2a2c30 radial-gradient(ellipse at 50% 42%,#777b82,#44474d 55%,#1e2023);color:#fff;font:17px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+body{background:#1c1c1c radial-gradient(ellipse at 50% 40%,#5c5b59,#363534 55%,#131313);color:#fff;font:17px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
 #table{flex:1;min-height:0;width:100%;position:relative;container-type:size;display:grid;place-items:center;touch-action:none;cursor:pointer;-webkit-tap-highlight-color:transparent}
 #table canvas{position:absolute;inset:0;width:100%;height:100%;display:none}
 .three canvas{display:block!important}
@@ -144,39 +144,46 @@ function notate(s,m){
 </script>
 <script>
 // 3D view: a wooden board seen from the player's chair, with standing pieces.
-function makeView(T,RoomEnvironment,{mergeGeometries,mergeVertices},host){
+function makeView(T,{mergeGeometries,mergeVertices},host){
   const gl=new T.WebGLRenderer({antialias:true,alpha:true,powerPreference:'high-performance'});
   gl.shadowMap.enabled=true;gl.shadowMap.type=T.PCFSoftShadowMap;gl.shadowMap.autoUpdate=false;
   gl.toneMapping=T.NeutralToneMapping;
   const scene=new T.Scene(),world=new T.Group(),cam=new T.PerspectiveCamera(22,1,1,120);scene.add(world);
-  const pm=new T.PMREMGenerator(gl),envMap=pm.fromScene(new RoomEnvironment(),.04).texture;pm.dispose();
-  const sun=new T.DirectionalLight('#fff4e6',2.5);sun.position.set(-7,11,-2.5);sun.castShadow=true;
-  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;sun.shadow.normalBias=.02;
+  // A dim studio with soft boxes, so highlights look like windows on waxed wood.
+  const studio=new T.Scene(),pm=new T.PMREMGenerator(gl);
+  studio.add(new T.Mesh(new T.SphereGeometry(30,24,16),new T.MeshBasicMaterial({color:'#4b4540',side:T.BackSide})));
+  for(const [x,y,z,w,h,c] of [[-8,15,6,8,7,15],[12,8,6,3.5,10,6],[0,9,-16,18,5,2.2],[-15,4,-3,4,9,1.6]]){
+    const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({color:new T.Color(c,c*.95,c*.87),side:T.DoubleSide}));
+    m.position.set(x,y,z);m.lookAt(0,0,0);studio.add(m);
+  }
+  const envMap=pm.fromScene(studio,.02).texture;pm.dispose();
+  const sun=new T.DirectionalLight('#fff3e4',2.2);sun.position.set(-6,12,-1.5);sun.castShadow=true;
+  sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0005;sun.shadow.normalBias=.018;
   Object.assign(sun.shadow.camera,{left:-6.5,right:6.5,top:6.5,bottom:-6.5,near:1,far:28});
-  scene.add(sun,new T.HemisphereLight('#ffffff','#6b5a4c',.35));
+  scene.add(sun,new T.HemisphereLight('#fff6ea','#5a4636',.4));
 
   // Wood grain, painted once.
   let seed=11;const rnd=()=>(seed=seed*16807%2147483647)/2147483647;
-  function wood(g,x,y,w,h,base,dark,across){
+  function wood(g,x,y,w,h,base,dark,pale,across){
     g.save();g.beginPath();g.rect(x,y,w,h);g.clip();g.fillStyle=base;g.fillRect(x,y,w,h);
     if(across){g.translate(x,y+h);g.rotate(-Math.PI/2);[w,h]=[h,w]}else g.translate(x,y);
-    g.strokeStyle=dark;const p=rnd()*6,bow=(rnd()-.5)*h*.1;
-    for(let k=-6;k<h+6;k+=1.5+rnd()*5){
-      g.globalAlpha=.06+rnd()*.22;g.lineWidth=.6+rnd()*2.6;g.beginPath();
-      const a=rnd()*w*.5,b=rnd()<.4?a+w*(.2+rnd()*.4):w;
-      for(let q=0;q<=10;q++){const u=(rnd()<2&&b<w?a+(b-a)*q/10:w*q/10)/w;g.lineTo(u*w,k+Math.sin(u*3+p)*bow+Math.sin(u*8+p)*1.2)}
-      g.stroke();
-    }
+    // A slow drift shared by neighbouring lines keeps the grain running together.
+    const a=rnd()*9,b=rnd()*9,c=rnd()*9,drift=(u,k)=>(Math.sin(u*1.7+a+k*.006)+.5*Math.sin(u*4.1+b+k*.013)+.2*Math.sin(u*9+c+k*.03))*h*.012;
+    const line=(k,u0,u1,width,alpha,color)=>{g.strokeStyle=color;g.lineWidth=width;g.globalAlpha=alpha;g.beginPath();for(let q=0;q<=8;q++){const u=u0+(u1-u0)*q/8;g.lineTo(u*w,k+drift(u*w/256,k))}g.stroke()};
+    g.fillStyle=rnd()<.5?dark:pale;g.globalAlpha=rnd()*.13;g.fillRect(0,0,w,h);
+    for(let i=0;i<h/14;i++)line(rnd()*h,-.1,1.1,5+rnd()*16,.05+rnd()*.12,rnd()<.6?dark:pale);
+    for(let k=-4;k<h+4;k+=2+rnd()*8)line(k,-.05,1.05,.7+rnd()*1.6,.12+rnd()*.3,dark);
+    for(let i=0;i<w*h/420;i++){const u=rnd(),l=(6+rnd()*34)/w;line(rnd()*h,u,u+l,.6+rnd()*.9,.12+rnd()*.35,rnd()<.75?dark:pale)}
     g.restore();
   }
   const paint=(w,h,f)=>{const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'));const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(8,gl.capabilities.getMaxAnisotropy());return t};
-  const satin={envMap,envMapIntensity:.3,roughness:.5};
+  const satin={envMap,envMapIntensity:.5,roughness:.42};
   const field=new T.Mesh(new T.PlaneGeometry(8,8).rotateX(-Math.PI/2),new T.MeshStandardMaterial({...satin,map:paint(2048,2048,g=>{
-    for(let i=0;i<64;i++){const d=((i>>3)+i)%2;wood(g,(i&7)*256,(i>>3)*256,256,256,d?'#6a4836':'#d2c6ae',d?'#33211a':'#94835f',!d)}
+    for(let i=0;i<64;i++){const d=((i>>3)+i)%2;wood(g,(i&7)*256,(i>>3)*256,256,256,d?'#5c4536':'#b5ab98',d?'#2a1c14':'#7b7160',d?'#7b5f4c':'#d0c8b8',!d)}
   })}));
   field.receiveShadow=true;world.add(field);
-  const railMat=new T.MeshStandardMaterial({...satin,side:T.DoubleSide,map:paint(2048,256,g=>wood(g,0,0,2048,256,'#875e48','#452b1e',false))});
-  const inlay=new T.MeshStandardMaterial({...satin,color:'#17100c'});
+  const railMat=new T.MeshStandardMaterial({...satin,side:T.DoubleSide,map:paint(2048,256,g=>wood(g,0,0,2048,256,'#6c4a37','#2e1c12','#8c6752',false))});
+  const inlay=new T.MeshStandardMaterial({...satin,color:'#15110f'});
   function frame(edge){
     const all=new T.Group(),a=4.09,b=4+edge,rows=[[a,.03],[b-.04,.03],[b,-.01],[b,-.36]];
     for(let k=0;k<4;k++){
@@ -190,48 +197,129 @@ function makeView(T,RoomEnvironment,{mergeGeometries,mergeVertices},host){
   }
   const slim=frame(.36),wide=frame(.95);
 
-  // Pieces: turned profiles as [radius, height] with extra parts, merged to one mesh each.
-  const lathe=(pts,smooth)=>{let v=pts.map(p=>new T.Vector2(...p));if(smooth)v=new T.SplineCurve(v).getPoints(smooth);return new T.LatheGeometry(v,48,Math.PI)};
-  const foot=(r,h=.27)=>[[0,0],[r-.03,0],[r,.025],[r,.07],[r-.02,.095],[r-.035,.1],[r-.03,.115],[r-.015,.145],[r-.02,.18],[r-.05,.215],[r-.085,.24],[r-.085,h-.015],[r-.1,h]];
-  const waist=(r0,y0,r1,y1,pow=2)=>Array.from({length:14},(_,i)=>{const u=(i+1)/14;return [r1+(r0-r1)*(1-u)**pow,y0+(y1-y0)*u]});
-  const ring=(r,y,h=.05)=>[[r-.03,y],[r-.008,y+h*.15],[r,y+h*.5],[r-.008,y+h*.85],[r-.03,y+h]];
-  const ball=(r,x,y,z)=>new T.SphereGeometry(r,28,20).translate(x,y,z);
-  const edit=(q,f)=>{const a=q.attributes.position,v=new T.Vector3();for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i);f(v);a.setXYZ(i,v.x,v.y,v.z)}q.computeVertexNormals();return q};
-  const mitre=()=>edit(lathe([[.08,.8],[.135,.83],[.175,.9],[.18,.97],[.155,1.05],[.1,1.11],[.045,1.14],[0,1.145]],80),v=>{
-    const d=Math.abs((v.y-1)*.82-(v.z+.02)*.5);if(v.z<.13&&v.z>-.2&&d<.016&&v.y>.88){v.x*=.8;v.z*=.8}
-  });
+  // Pieces. Each is turned from an outline [radius, height], then given its extra parts.
+  const ball=(r,y)=>new T.SphereGeometry(r,36,26).translate(0,y,0);
+  function lathe(draw,rows=.011){
+    const p=new T.Path();draw(p);
+    const pts=[];let was=null;
+    for(const q of p.getPoints(14)){ // even steps keep the shading clean on long curves
+      if(was){const n=Math.max(1,Math.round(was.distanceTo(q)/rows));for(let i=1;i<=n;i++)pts.push(was.clone().lerp(q,i/n))}else pts.push(q);
+      was=q;
+    }
+    const g=new T.LatheGeometry(pts.map(q=>(q.x=Math.max(0,q.x),q)),56,Math.PI),a=g.attributes.position,shade=new Float32Array(a.count*3);
+    // Grooves and necks sit in the shade of wider parts just above and below them.
+    const dim=pts.map(q=>{let m=0;for(const o of pts){const d=Math.abs(o.y-q.y);if(d<.09)m=Math.max(m,(o.x-q.x)*(1-d/.09))}return 1-Math.min(.62,m*5)});
+    for(let i=0;i<a.count;i++)shade.fill(dim[i%pts.length],i*3,i*3+3);
+    g.setAttribute('color',new T.BufferAttribute(shade,3));return g;
+  }
+  // Plinth, round belly, bead, then the stem up to a neck of radius n at height y.
+  const stand=(p,R,h,b,n,y)=>{
+    p.moveTo(0,0);p.lineTo(R-.02,0);p.quadraticCurveTo(R,0,R,.018);p.lineTo(R,.045);p.quadraticCurveTo(R,.06,R-.018,.062);p.lineTo(R-.026,.07);
+    p.quadraticCurveTo(R-.012,.076,R-.006,.095);p.bezierCurveTo(R+.012,.16,R-.02,h-.045,b+.03,h-.006);p.lineTo(b+.004,h);
+    p.quadraticCurveTo(b+.036,h+.002,b+.034,h+.018);p.quadraticCurveTo(b+.03,h+.036,b-.006,h+.036);
+    p.bezierCurveTo(b-.05,h+.09,n+.004,h+(y-h)*.5,n,y);
+  };
+  const ring=(p,r,y,h)=>{p.lineTo(r-.022,y);p.bezierCurveTo(r+.008,y,r+.008,y+h,r-.022,y+h)};
+  const edit=(q,f)=>{const a=q.attributes.position,c=q.attributes.color,v=new T.Vector3();for(let i=0;i<a.count;i++){v.fromBufferAttribute(a,i);const d=f(v);a.setXYZ(i,v.x,v.y,v.z);if(d&&c)c.setXYZ(i,d,d,d)}q.computeVertexNormals();return q};
+
+  // The knight is carved: soft shapes blended together, then skinned with a mesh.
   function horse(){
-    const s=new T.Shape();s.moveTo(-.17,.24);
-    s.bezierCurveTo(-.2,.4,-.04,.5,-.01,.68);s.bezierCurveTo(-.07,.67,-.12,.65,-.16,.61);
-    s.bezierCurveTo(-.2,.56,-.27,.56,-.3,.62);s.bezierCurveTo(-.33,.68,-.3,.72,-.26,.79);
-    s.bezierCurveTo(-.21,.9,-.18,1,-.1,1.05);s.lineTo(-.09,1.17);s.lineTo(-.01,1.08);
-    s.bezierCurveTo(.13,1.05,.22,.9,.24,.7);s.bezierCurveTo(.25,.5,.2,.38,.2,.24);s.closePath();
-    let q=new T.ExtrudeGeometry(s,{depth:.1,bevelEnabled:true,bevelThickness:.08,bevelSize:.06,bevelOffset:-.05,bevelSegments:7,curveSegments:16}).translate(0,0,-.05);
-    q.deleteAttribute('uv');q.deleteAttribute('normal');
-    q=edit(mergeVertices(q,.0005),v=>{v.z*=1.45-.75*T.MathUtils.smoothstep(v.y,.3,.95)-.4*Math.max(0,-v.x-.05)});
-    const parts=[q,ball(.024,-.13,.87,.075),ball(.024,-.13,.87,-.075)];
-    for(let i=0;i<7;i++){const u=i/6;parts.push(new T.SphereGeometry(.055,14,10).scale(1,.62,.95).rotateZ(-.9+u*1.1).translate(.07+.155*Math.sin(u*2),1.06-u*.52,0))}
-    return parts.map(x=>x.rotateY(-1.12)); // looks at the far side, turned a little to show its profile
+    const rod=(x,y,z,a,b,c,r,s)=>{const X=b[0]-a[0],Y=b[1]-a[1],Z=(b[2]||0)-(a[2]||0),px=x-a[0],py=y-a[1],pz=z-(a[2]||0),t=Math.max(0,Math.min(1,(px*X+py*Y+pz*Z)/(X*X+Y*Y+Z*Z)));return Math.hypot(px-X*t,py-Y*t,(pz-Z*t)*c)-(r+(s-r)*t)};
+    const join=(a,b,k)=>{const h=Math.max(k-Math.abs(a-b),0)/k;return Math.min(a,b)-h*h*k*.25},carve=(a,b,k)=>-join(-a,b,k);
+    const mane=[[-.015,1.05],[.085,1.01],[.165,.91],[.205,.78],[.215,.63],[.205,.48]];
+    const f=(x,y,z)=>{
+      const e=Math.abs(z);
+      let d=rod(x,y,z,[.02,.34],[.075,.6],1,.2,.135);
+      d=join(d,rod(x,y,z,[.075,.6],[.035,.9],1.2,.135,.105),.07);
+      d=join(d,rod(x,y,z,[-.05,.36],[-.035,.55],1.05,.13,.06),.09);
+      d=join(d,rod(x,y,z,[.01,.93],[-.17,.79],1.3,.098,.066),.05);
+      d=join(d,rod(x,y,z,[-.17,.79],[-.255,.715],1.2,.064,.054),.03);
+      d=join(d,rod(x,y,e,[-.03,.85,.035],[-.05,.83,.035],1,.066,.05),.03);
+      d=join(d,rod(x,y,e,[-.065,.945,.062],[-.095,.92,.056],1,.016,.012),.02);
+      d=join(d,rod(x,y,e,[.0,1.0,.045],[-.012,1.12,.06],1,.03,.007),.02);
+      let m=9,run=0;for(let i=0;i<5;i++){const a=mane[i],b=mane[i+1],l=Math.hypot(b[0]-a[0],b[1]-a[1]),t=Math.max(0,Math.min(1,((x-a[0])*(b[0]-a[0])+(y-a[1])*(b[1]-a[1]))/(l*l))),q=rod(x,y,z,a,b,1.5,.04,.04)+.009*Math.sin((run+l*t)*105);m=Math.min(m,q);run+=l}
+      d=join(d,m,.012);
+      d=carve(d,rod(x,y,e,[-.3,.7,.02],[-.2,.735,.09],1,.007,.006),.012);
+      d=carve(d,rod(x,y,e,[-.29,.75,.05],[-.285,.755,.06],1,.012,.012),.012);
+      return Math.max(d,.3-y);
+    };
+    const S=.0135,o=[-.36,.28,-.235],n=[50,66,35],at3=(i,j,k)=>i+n[0]*(j+n[1]*k),val=new Float32Array(n[0]*n[1]*n[2]),id=new Int32Array(val.length).fill(-1),pos=[],nor=[],ix=[];
+    for(let k=0;k<n[2];k++)for(let j=0;j<n[1];j++)for(let i=0;i<n[0];i++)val[at3(i,j,k)]=f(o[0]+i*S,o[1]+j*S,o[2]+k*S);
+    for(let k=0;k<n[2]-1;k++)for(let j=0;j<n[1]-1;j++)for(let i=0;i<n[0]-1;i++){
+      let c=0,x=0,y=0,z=0;
+      for(let a=0;a<8;a++)for(const bit of [1,2,4])if(!(a&bit)){
+        const b=a|bit,A=val[at3(i+(a&1),j+(a>>1&1),k+(a>>2))],B=val[at3(i+(b&1),j+(b>>1&1),k+(b>>2))];
+        if(A<0!==B<0){const t=A/(A-B);x+=(a&1)+(bit===1?t:0);y+=(a>>1&1)+(bit===2?t:0);z+=(a>>2)+(bit===4?t:0);c++}
+      }
+      if(!c)continue;
+      const X=o[0]+(i+x/c)*S,Y=o[1]+(j+y/c)*S,Z=o[2]+(k+z/c)*S,h=.004;id[at3(i,j,k)]=pos.length/3;pos.push(X,Y,Z);
+      const N=new T.Vector3(f(X+h,Y,Z)-f(X-h,Y,Z),f(X,Y+h,Z)-f(X,Y-h,Z),f(X,Y,Z+h)-f(X,Y,Z-h)).normalize();nor.push(N.x,N.y,N.z);
+    }
+    const quad=(a,b,c,d,flip)=>flip?ix.push(a,c,b,a,d,c):ix.push(a,b,c,a,c,d);
+    for(let k=1;k<n[2]-1;k++)for(let j=1;j<n[1]-1;j++)for(let i=1;i<n[0]-1;i++){
+      const A=val[at3(i,j,k)]<0;
+      if(A!==val[at3(i+1,j,k)]<0)quad(id[at3(i,j-1,k-1)],id[at3(i,j,k-1)],id[at3(i,j,k)],id[at3(i,j-1,k)],!A);
+      if(A!==val[at3(i,j+1,k)]<0)quad(id[at3(i-1,j,k-1)],id[at3(i-1,j,k)],id[at3(i,j,k)],id[at3(i,j,k-1)],!A);
+      if(A!==val[at3(i,j,k+1)]<0)quad(id[at3(i-1,j-1,k)],id[at3(i,j-1,k)],id[at3(i,j,k)],id[at3(i-1,j,k)],!A);
+    }
+    const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(pos,3));g.setAttribute('normal',new T.Float32BufferAttribute(nor,3));g.setIndex(ix);
+    return g.rotateY(-1.05); // looks across the board, turned a little to show its profile
   }
   const PARTS={
-    p:()=>[lathe([...foot(.3),...waist(.2,.27,.095,.5),...ring(.165,.5,.055),[.1,.56],[.09,.58]]),ball(.168,0,.71,0)],
-    r:()=>[lathe([...foot(.34),...waist(.24,.27,.145,.66),...ring(.18,.66),[.15,.72],[.165,.76],[.215,.79],[.22,.8],[.22,.9],[.215,.905],[.17,.905],[.165,.9],[.165,.83],[0,.82]]),
-      ...Array.from({length:4},(_,i)=>{const s=new T.Shape(),t=Math.PI/2-.2;s.absarc(0,0,.22,0,t,false);s.absarc(0,0,.165,t,0,true);return new T.ExtrudeGeometry(s,{depth:.05,bevelEnabled:false,curveSegments:14}).rotateX(-Math.PI/2).rotateY(i*Math.PI/2+.1).translate(0,.9,0)})],
-    n:()=>[lathe([...foot(.36),[.25,.29],[0,.31]]),...horse()],
-    b:()=>[lathe([...foot(.34),...waist(.24,.27,.1,.68),...ring(.175,.68),...ring(.145,.74,.04),[.09,.79],[.08,.82]]),mitre(),ball(.05,0,1.18,0)],
-    q:()=>[lathe([...foot(.39,.29),...waist(.29,.29,.12,.84),...ring(.205,.84),...ring(.17,.9,.045),...ring(.15,.955,.04),[.12,1]]),
-      edit(lathe([[.12,.99],[.13,1.03],[.165,1.1],[.225,1.19],[.235,1.205],[.225,1.212],[.18,1.2],[.15,1.215],[.1,1.26],[.045,1.285],[0,1.29]]),v=>{const k=T.MathUtils.smoothstep(v.y,1.06,1.19)*T.MathUtils.smoothstep(Math.hypot(v.x,v.z),.14,.21)*Math.cos(8*Math.atan2(v.z,v.x));v.x*=1+.075*k;v.z*=1+.075*k;v.y+=.02*k}),ball(.058,0,1.325,0)],
-    k:()=>[lathe([...foot(.39,.29),...waist(.29,.29,.125,.94),...ring(.21,.94),...ring(.175,1,.045),...ring(.155,1.055,.04),[.125,1.1],[.135,1.13],[.175,1.22],[.23,1.3],[.24,1.315],[.23,1.33],[.17,1.36],[.09,1.4],[.055,1.43],[.055,1.45]]),ball(.082,0,1.51,0)]
+    p:()=>[lathe(p=>{stand(p,.31,.27,.185,.095,.47);p.lineTo(.1,.485);p.quadraticCurveTo(.15,.495,.165,.55);p.quadraticCurveTo(.166,.565,.15,.568);p.lineTo(.1,.572);p.lineTo(.09,.6)}),ball(.172,.72)],
+    r:()=>[lathe(p=>{stand(p,.345,.29,.215,.14,.6);p.bezierCurveTo(.14,.64,.2,.63,.203,.68);p.lineTo(.215,.875);p.quadraticCurveTo(.216,.885,.205,.885);p.lineTo(.178,.885);p.quadraticCurveTo(.168,.885,.168,.875);p.lineTo(.166,.79);p.lineTo(0,.785)}),
+      ...Array.from({length:4},(_,i)=>{const s=new T.Shape(),t=Math.PI/2-.17;s.absarc(0,0,.214,0,t,false);s.absarc(0,0,.169,t,0,true);return new T.ExtrudeGeometry(s,{depth:.045,bevelEnabled:false,curveSegments:16}).rotateX(-Math.PI/2).rotateY(i*Math.PI/2+.085).translate(0,.882,0)})],
+    n:()=>[lathe(p=>{stand(p,.375,.31,.245,.19,.42);p.lineTo(0,.44)}),horse()],
+    b:()=>[lathe(p=>{stand(p,.345,.29,.205,.1,.65);ring(p,.17,.65,.055);ring(p,.145,.712,.04);p.lineTo(.1,.77)}),
+      edit(lathe(p=>{p.moveTo(.09,.755);p.bezierCurveTo(.16,.79,.178,.86,.176,.92);p.bezierCurveTo(.17,1.01,.09,1.08,0,1.1)},.006),v=>{const d=Math.abs(v.y-.985-v.z*.22);if(d<.011){v.x*=.86;v.z*=.86;return .1}}),ball(.06,1.13)],
+    q:()=>[lathe(p=>{stand(p,.405,.33,.265,.135,.84);ring(p,.2,.84,.06);ring(p,.18,.905,.05);ring(p,.165,.96,.045);p.lineTo(.135,1.02)}),
+      edit(lathe(p=>{p.moveTo(.13,1.01);p.bezierCurveTo(.15,1.06,.2,1.09,.23,1.2);p.lineTo(.205,1.205);p.lineTo(.165,1.15);p.quadraticCurveTo(.13,1.14,.115,1.17);p.quadraticCurveTo(.08,1.24,.03,1.255);p.lineTo(0,1.26)}),v=>{
+        const k=T.MathUtils.smoothstep(v.y,1.07,1.19)*T.MathUtils.smoothstep(Math.hypot(v.x,v.z),.15,.2),w=Math.abs(Math.cos(4.5*Math.atan2(v.z,v.x)));v.x*=1+k*(.09*w-.05);v.z*=1+k*(.09*w-.05);v.y+=k*(.035*w-.02)}),ball(.056,1.29)],
+    k:()=>[lathe(p=>{stand(p,.405,.33,.265,.135,.93);ring(p,.205,.93,.06);ring(p,.185,.995,.05);ring(p,.168,1.05,.045);p.lineTo(.13,1.11);
+      p.bezierCurveTo(.14,1.17,.2,1.19,.242,1.275);p.quadraticCurveTo(.246,1.292,.228,1.295);p.quadraticCurveTo(.12,1.3,.09,1.335);p.lineTo(.065,1.35);ring(p,.09,1.36,.035);p.lineTo(.055,1.41);p.lineTo(.05,1.43)}),ball(.086,1.485)]
   };
   const shape={};
-  for(const t in PARTS)shape[t]=mergeGeometries(PARTS[t]().map(q=>{q.deleteAttribute('uv');return q.index?q:mergeVertices(q)}));
+  for(const t in PARTS)shape[t]=mergeGeometries(PARTS[t]().map(q=>{
+    q.deleteAttribute('uv');
+    if(!q.attributes.color)q.setAttribute('color',new T.BufferAttribute(new Float32Array(q.attributes.position.count*3).fill(1),3));
+    return q.index?q:mergeVertices(q);
+  }));
+
+  // Solid wood: growth rings and fibres run through the whole piece, as if cut from one block.
+  function timber(base,ringTone,pore,rings,look){
+    const m=new T.MeshPhysicalMaterial({envMap,vertexColors:true,...look}),U={uA:{value:new T.Color(base)},uB:{value:new T.Color(ringTone)},uC:{value:new T.Color(pore)},uR:{value:rings}};
+    m.onBeforeCompile=s=>{
+      Object.assign(s.uniforms,U);
+      s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>','#include <begin_vertex>\nvO=position;');
+      s.fragmentShader=s.fragmentShader.replace('#include <common>',`#include <common>
+varying highp vec3 vO;uniform vec3 uA,uB,uC;uniform float uR;
+float hash3(highp vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
+float noise3(highp vec3 p){highp vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+return mix(mix(mix(hash3(i),hash3(i+vec3(1,0,0)),f.x),mix(hash3(i+vec3(0,1,0)),hash3(i+vec3(1,1,0)),f.x),f.y),mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x),mix(hash3(i+vec3(0,1,1)),hash3(i+vec3(1,1,1)),f.x),f.y),f.z);}`)
+      .replace('#include <color_fragment>',`highp vec3 q=vO+20.;
+float sway=noise3(q*vec3(4.,1.6,4.));
+float d=length(vO.xz-vec2(.62,.34)+vO.y*vec2(.2,-.12)+.11*(sway-.5))*uR,ringAt=fract(d);
+float band=smoothstep(.05,.8,ringAt)*(1.-smoothstep(.86,1.,ringAt));
+float fibre=noise3(q*vec3(62.,5.,62.)),pores=smoothstep(.62,.88,noise3(q*vec3(105.,8.,105.)+7.));
+vec3 tone=mix(uA,uB,clamp(band*(.45+.4*sway)+(fibre-.5)*.42,0.,1.));
+diffuseColor.rgb=mix(tone,uC,pores*.38);
+#include <color_fragment>`)
+      .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor*=.88+.3*fibre;');
+    };
+    return m;
+  }
   const skin={
-    w:new T.MeshPhysicalMaterial({envMap,envMapIntensity:.42,color:'#eaddc6',roughness:.42,clearcoat:.35,clearcoatRoughness:.3}),
-    b:new T.MeshPhysicalMaterial({envMap,envMapIntensity:.95,color:'#4a2f27',roughness:.36,clearcoat:.6,clearcoatRoughness:.25})
+    w:timber('#f0dfbf','#d3b283','#a37a4c',9,{envMapIntensity:.8,roughness:.34,clearcoat:.8,clearcoatRoughness:.2}),
+    b:timber('#533a2d','#2f1e16','#150c08',9,{envMapIntensity:1.15,roughness:.33,clearcoat:.75,clearcoatRoughness:.18})
   };
+  // Soft dark contact patch under each foot.
+  const patch=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const g=c.getContext('2d'),f=g.createRadialGradient(32,32,14,32,32,32);f.addColorStop(0,'rgba(0,0,0,.75)');f.addColorStop(.45,'rgba(0,0,0,.42)');f.addColorStop(1,'rgba(0,0,0,0)');g.fillStyle=f;g.fillRect(0,0,64,64);return new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false})})(),patchShape=new T.PlaneGeometry(1,1).rotateX(-Math.PI/2);
+  const FOOT={p:.31,r:.345,n:.375,b:.345,q:.405,k:.405};let made=0;
   function build(p){
     const o=new T.Mesh(shape[p[1]],skin[p[0]]);o.castShadow=o.receiveShadow=true;
-    if(p[0]==='b')o.rotation.y=Math.PI;
+    // Turning round pieces a different amount gives each its own grain.
+    o.rotation.y=(p[0]==='b'?Math.PI:0)+('pqk'.includes(p[1])?made++*2.4:0);
+    const s=new T.Mesh(patchShape,patch);s.scale.setScalar(FOOT[p[1]]*2.75);s.position.y=.004;s.renderOrder=1;o.add(s);
     world.add(o);return {p,o,goal:new T.Vector3()};
   }
 
@@ -444,8 +532,8 @@ const hot=window.claude?.hot;
 hot?.snapshot?.(()=>({moves}));
 if(hot?.ready)hot.ready(start);else start(hot?.data);
 // The flat board above is playable at once, and stays if 3D cannot load.
-Promise.all([import('three'),import('three/addons/environments/RoomEnvironment.js'),import('three/addons/utils/BufferGeometryUtils.js')])
-  .then(([T,{RoomEnvironment},G])=>{view=makeView(T,RoomEnvironment,G,table);if(!drag&&s)draw()})
+Promise.all([import('three'),import('three/addons/utils/BufferGeometryUtils.js')])
+  .then(([T,G])=>{view=makeView(T,G,table);if(!drag&&s)draw()})
   .catch(e=>console.warn('3D view unavailable',e));
 }
 </script>
